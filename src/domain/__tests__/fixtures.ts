@@ -26,9 +26,9 @@ export function basePrices(): ProductNumberMap {
   return result;
 }
 
-/** Минимальное корректное состояние игры для тестов сохранения и стора. */
-export function createTestState(overrides: Partial<GameState> = {}): GameState {
-  const store: Store = {
+/** Магазин для тестов: по умолчанию ларёк с пустыми полками и базовыми ценами. */
+export function createTestStore(overrides: Partial<Store> = {}): Store {
+  return {
     id: 'store-1',
     name: START_STORE_NAME,
     format: 'stall',
@@ -36,7 +36,13 @@ export function createTestState(overrides: Partial<GameState> = {}): GameState {
     stock: productMap(0),
     prices: basePrices(),
     demandFactor: productMap(1),
+    ...overrides,
   };
+}
+
+/** Минимальное корректное состояние игры для тестов сохранения и стора. */
+export function createTestState(overrides: Partial<GameState> = {}): GameState {
+  const store: Store = createTestStore();
 
   const base: GameState = {
     version: GAME_STATE_VERSION,

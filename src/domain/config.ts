@@ -133,6 +133,20 @@ export const CATEGORY_LABELS: Record<ProductCategory, string> = {
   household: 'Хозтовары',
 };
 
+/** Названия форматов магазина для текстов и интерфейса. */
+export const FORMAT_LABELS: Record<StoreFormat, string> = {
+  stall: 'Ларёк',
+  shop: 'Магазин',
+  network: 'Сеть',
+};
+
+/** Названия этапов, начиная с которых товар доступен (совпадает с tier товара). */
+export const TIER_LABELS: Record<ProductTier, string> = {
+  1: 'Ларёк',
+  2: 'Магазин',
+  3: 'Сеть',
+};
+
 // ── Этапы, форматы и развитие ────────────────────────────────────────────────
 
 export const MAX_TIER_BY_FORMAT: Record<StoreFormat, ProductTier> = {
