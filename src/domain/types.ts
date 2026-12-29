@@ -72,6 +72,61 @@ export interface Customer {
   avatar: string;
 }
 
+/** Данные одного магазина за прошедший день — вход для адаптации спроса. */
+export interface StoreDaySales {
+  storeId: string;
+  day: number;
+  /** Остаток на начало дня (после утренней автоматизации). */
+  stockStart: ProductNumberMap;
+  /** Базовое ожидание без коэффициента адаптации и шума (может быть дробным). */
+  baseInterest: ProductNumberMap;
+  /** Целевой интерес после коэффициента адаптации и шума, целые единицы. */
+  interest: ProductNumberMap;
+  /** Фактически продано, шт. */
+  sold: ProductNumberMap;
+  /** Упущено из-за нехватки остатка, шт. */
+  lost: ProductNumberMap;
+}
+
+/** Результат утреннего хука автоматизации в playDay. */
+export interface AutomationHookResult {
+  state: GameState;
+  /** Только новые события автоматизации, созданные в это утро. */
+  events: AutomationEvent[];
+}
+
+/** Результат хука адаптации в playDay. */
+export interface AdaptationHookResult {
+  state: GameState;
+  /** Только новые сигналы адаптации, созданные после этого дня. */
+  events: AdaptationEvent[];
+}
+
+/** Единица измерения условия развития для отображения прогресса. */
+export type UpgradeConditionUnit = 'money' | 'count' | 'flag';
+
+/** Одно условие перехода на следующий этап. */
+export interface UpgradeCondition {
+  label: string;
+  current: number;
+  target: number;
+  met: boolean;
+  unit: UpgradeConditionUnit;
+}
+
+/** Опция развития бизнеса с условиями, стоимостью и выгодами. */
+export interface UpgradeOption {
+  id: ExpansionKind;
+  title: string;
+  eligible: boolean;
+  /** true — этот переход уже выполнен и повторно недоступен. */
+  completed: boolean;
+  conditions: UpgradeCondition[];
+  cost: number;
+  unlocks: string[];
+  actionLabel: string;
+}
+
 interface OperationBase {
   id: string;
   /** Порядковый номер операции (совпадает с номером в id), сквозной по игре. */
@@ -221,7 +276,10 @@ export interface DaySummary {
   lostUnits: number;
   lostRevenue: number;
   automationEvents: number;
+  /** Число нецензурированных обновлений коэффициентов за день. */
   adaptationUpdates: number;
+  /** Краткий список изменившихся коэффициентов этого магазина за день. */
+  adaptationChanges?: AdaptationChange[];
 }
 
 /** Изменение коэффициента адаптации по паре магазин×товар за период (для отчёта массового прогона). */

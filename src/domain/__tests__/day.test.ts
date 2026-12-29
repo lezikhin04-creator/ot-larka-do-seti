@@ -155,7 +155,15 @@ describe('playDay: пустой магазин', () => {
       lostRevenue: expectedLostRevenue,
       automationEvents: 0,
       adaptationUpdates: 0,
+      adaptationChanges: [],
     });
+    // Все товары были в дефиците (остаток 0) — сигналы цензурированы, коэффициенты не меняются.
+    expect(next.adaptationEvents).toHaveLength(getAvailableProducts('stall').length);
+    expect(next.adaptationEvents.every((event) => event.censored)).toBe(true);
+    expect(next.adaptationEvents.every((event) => event.factorBefore === event.factorAfter)).toBe(
+      true,
+    );
+    expect(firstStore(next).demandFactor).toEqual(firstStore(start).demandFactor);
     expect(expectedLostUnits).toBeGreaterThan(0);
     expect(expectedSoldAllZero(expected)).toBe(true);
     // RNG потрачен на шум и округление спроса, но не на чеки.
@@ -222,8 +230,17 @@ describe('playDay: спрос, чеки и дефицит', () => {
         lostUnits,
         lostRevenue,
         automationEvents: 0,
-        adaptationUpdates: 0,
+        // Вода и хлеб были в дефиците (цензурированы), шоколад и чипсы — нет.
+        adaptationUpdates: 2,
+        adaptationChanges: expect.any(Array),
       },
+    ]);
+    expect(next.dailyStats[0]?.adaptationChanges).toHaveLength(2);
+    expect(next.adaptationEvents.map((event) => [event.productId, event.censored])).toEqual([
+      ['water', true],
+      ['bread', true],
+      ['chocolate', false],
+      ['chips', false],
     ]);
 
     // Касса выросла ровно на выручку.
@@ -370,9 +387,15 @@ describe('playDay: несколько магазинов', () => {
     expect(sales.length).toBeGreaterThan(0);
 
     for (const summary of next.dailyStats) {
+      const summaryStore = next.stores.find((store) => store.id === summary.storeId);
+      expect(summaryStore).toBeDefined();
+      if (!summaryStore) continue;
+      const productCount = getAvailableProducts(summaryStore.format).length;
       expect(summary.day).toBe(1);
       expect(summary.automationEvents).toBe(0);
-      expect(summary.adaptationUpdates).toBe(0);
+      // Полки полные, дефицита нет: коэффициент обновляется по каждому доступному товару.
+      expect(summary.adaptationUpdates).toBe(productCount);
+      expect(summary.adaptationChanges?.length).toBeLessThanOrEqual(productCount);
       expect(summary.lostUnits).toBe(0);
 
       const storeSales = sales.filter((operation) => operation.storeId === summary.storeId);
@@ -439,10 +462,17 @@ describe('playDay: несколько магазинов', () => {
     expect(summaryDays).toEqual([2, 3, 4, 5, 6, 7, 8]);
     expect(state.dailyStats).toHaveLength(21);
     expect(saleOps(state)).toHaveLength(state.operations.length);
-    // Встроенная автоматизация и адаптация в M1 не подключены: только продажи.
+    // Правил нет — операций автоматизации не возникает; адаптация работает после каждого дня.
     expect(state.operations.every((operation) => operation.type === 'SALE')).toBe(true);
     expect(state.automationEvents).toEqual([]);
-    expect(state.adaptationEvents).toEqual([]);
+    expect(state.adaptationEvents.length).toBeGreaterThan(0);
+    expect(state.adaptationEvents.length).toBeLessThanOrEqual(500);
+    for (const store of state.stores) {
+      for (const factor of Object.values(store.demandFactor)) {
+        expect(factor).toBeGreaterThanOrEqual(state.config.adaptation.min);
+        expect(factor).toBeLessThanOrEqual(state.config.adaptation.max);
+      }
+    }
     expect(state.cash).toBeGreaterThan(initial.cash);
 
     // Операции идут по дням 1..7, в каждом дне по три итога магазинов.
@@ -645,7 +675,7 @@ describe('playDay: хуки автоматизации и адаптации', (
     return salesInfo.sold.water;
   }
 
-  it('по умолчанию хуки — no-op; явные DEFAULT_DAY_HOOKS и пустой объект дают тот же результат', () => {
+  it('по умолчанию работают боевые хуки; явные DEFAULT_DAY_HOOKS и пустой объект дают тот же результат', () => {
     const start = stallWithStock(
       { water: 20, bread: 15, chocolate: 10, chips: 10 },
       { rngState: 42 },
@@ -654,6 +684,14 @@ describe('playDay: хуки автоматизации и адаптации', (
 
     expect(playDay(start, DEFAULT_DAY_HOOKS)).toEqual(implicit);
     expect(playDay(start, {})).toEqual(implicit);
+    // Боевая адаптация оставила сигналы, а не осталась заглушкой.
+    expect(implicit.adaptationEvents.length).toBeGreaterThan(0);
+    // А заглушки действительно отключают адаптацию.
+    const noop = playDay(start, {
+      runAutomation: (state) => ({ state, events: [] }),
+      applyAdaptation: (state) => ({ state, events: [] }),
+    });
+    expect(noop.adaptationEvents).toEqual([]);
   });
 
   it('события хуков считаются по магазинам, а не общей суммой', () => {
@@ -697,7 +735,7 @@ describe('playDay: хуки автоматизации и адаптации', (
     ]);
   });
 
-  it('можно передать только один из хуков: второй остаётся заглушкой', () => {
+  it('можно передать только один из хуков: второй берётся по умолчанию (боевой)', () => {
     const start = createTestState({
       stores: [
         createTestStore({ id: 'store-1', stock: productMap(20) }),
@@ -710,14 +748,15 @@ describe('playDay: хуки автоматизации и адаптации', (
     const onlyAutomation = playDay(start, {
       runAutomation: (state) => ({ state, events: [executedEvent('store-2', 'op-000001')] }),
     });
+    // Второй хук не передан — работает боевая адаптация: по 4 доступных товара в каждом ларьке.
     expect(
       onlyAutomation.dailyStats.map((summary) => [
         summary.automationEvents,
         summary.adaptationUpdates,
       ]),
     ).toEqual([
-      [0, 0],
-      [1, 0],
+      [0, 4],
+      [1, 4],
     ]);
 
     let salesSeen: readonly StoreDaySales[] = [];

@@ -361,6 +361,17 @@ const daySummarySchema = z.object({
   lostRevenue: nonNegativeInt,
   automationEvents: nonNegativeInt,
   adaptationUpdates: nonNegativeInt,
+  adaptationChanges: z
+    .array(
+      z.object({
+        storeId: nonEmptyString,
+        productId: z.enum(PRODUCT_ID_VALUES),
+        factorBefore: factorSchema,
+        factorAfter: factorSchema,
+        delta: z.number().finite(),
+      }),
+    )
+    .optional(),
 });
 
 const nullableMilestoneDay = positiveInt.nullable();
@@ -474,6 +485,23 @@ const gameStateSchema = baseGameStateSchema.superRefine((state, ctx) => {
     if (!storeIds.has(summary.storeId)) {
       addIssue(ctx, ['dailyStats', index, 'storeId'], 'Итог дня ссылается на неизвестный магазин');
     }
+    summary.adaptationChanges?.forEach((change, changeIndex) => {
+      if (change.storeId !== summary.storeId) {
+        addIssue(
+          ctx,
+          ['dailyStats', index, 'adaptationChanges', changeIndex, 'storeId'],
+          'Изменение адаптации относится к другому магазину',
+        );
+      }
+      const delta = change.factorAfter - change.factorBefore;
+      if (Math.abs(change.delta - delta) > 1e-9) {
+        addIssue(
+          ctx,
+          ['dailyStats', index, 'adaptationChanges', changeIndex, 'delta'],
+          'delta должен быть равен factorAfter − factorBefore',
+        );
+      }
+    });
   });
 });
 

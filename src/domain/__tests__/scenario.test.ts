@@ -211,7 +211,9 @@ describe('сквозной сценарий M1: поставка → прода�
     // Закупок в этот день не было — расходы не изменились.
     expect(sumByType(state, 'PURCHASE')).toBe(purchasesBeforeDay);
     expect(summary.automationEvents).toBe(0);
-    expect(summary.adaptationUpdates).toBe(0);
+    // Все 4 товара ларька были в наличии и без дефицита — адаптация обновила каждый.
+    expect(summary.adaptationUpdates).toBe(4);
+    expect(summary.adaptationChanges).toHaveLength(4);
 
     // Вывод владельцу — не расход и не часть операционного результата:
     // он не изменился за день, а расходы периода — это только закупки.

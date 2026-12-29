@@ -15,12 +15,12 @@ beforeEach(() => {
   gameStore.getState().hydrate(storage);
 });
 
-describe('App (M1)', () => {
+describe('App (M2)', () => {
   it('показывает заголовок, факты из конфига и статус «сохранений пока нет»', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'От ларька до сети' })).toBeVisible();
-    expect(screen.getByText('M1 · Игровое ядро готово')).toBeVisible();
+    expect(screen.getByText('M2 · Бизнес-логика готова')).toBeVisible();
     expect(screen.getByTestId('save-status')).toHaveTextContent('Сохранений пока нет');
 
     const facts = within(screen.getByRole('region', { name: 'Ключевые параметры игры' }));

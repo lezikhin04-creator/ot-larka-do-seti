@@ -1,3 +1,5 @@
+import { applyAdaptation as adaptDemand } from './adaptation';
+import { runAutomation as runAutomationRules } from './automation';
 import { PRODUCT_IDS } from './config';
 import { getBaseInterest, sampleInterest } from './demand';
 import { getStore } from './operations';
@@ -6,23 +8,28 @@ import { buildReceipts } from './receipts';
 import { rngFromState } from './rng';
 import { sell } from './sales';
 import type {
+  AdaptationChange,
   AdaptationEvent,
-  AutomationEvent,
+  AdaptationHookResult,
+  AutomationHookResult,
   DaySummary,
   GameState,
   ProductNumberMap,
   Store,
+  StoreDaySales,
 } from './types';
+
+export type { AdaptationHookResult, AutomationHookResult, StoreDaySales } from './types';
 
 /**
  * Дневной цикл игры.
  *
  * playDay(state):
- *   1. Утренний хук автоматизации (в M1 — no-op; реальные правила подключаются в T-13).
+ *   1. Утренний хук автоматизации: правила автозаказа срабатывают до покупателей.
  *   2. Покупатели: по каждому магазину и доступному товару считается интерес,
  *      продано = min(интерес, остаток), упущено = max(0, интерес − остаток);
  *      проданные единицы превращаются в чеки и проводятся через `sell`.
- *   3. Хук адаптации спроса (в M1 — no-op; подключается в T-14).
+ *   3. Хук адаптации спроса: коэффициенты магазинов обновляются после продаж.
  *   4. Итоги дня по каждому магазину пишутся в dailyStats, day увеличивается на 1.
  *
  * Функция чистая: входное состояние не мутируется, RNG берётся из state.rngState
@@ -30,45 +37,17 @@ import type {
  * данными даёт тот же исход.
  */
 
-/** Данные одного магазина за прошедший день — вход для хука адаптации. */
-export interface StoreDaySales {
-  storeId: string;
-  day: number;
-  /** Остаток на начало дня (после утренней автоматизации). */
-  stockStart: ProductNumberMap;
-  /** Базовое ожидание без коэффициента адаптации и шума (может быть дробным). */
-  baseInterest: ProductNumberMap;
-  /** Целевой интерес после коэффициента адаптации и шума, целые единицы. */
-  interest: ProductNumberMap;
-  /** Фактически продано, шт. */
-  sold: ProductNumberMap;
-  /** Упущено из-за нехватки остатка, шт. */
-  lost: ProductNumberMap;
-}
-
-export interface AutomationHookResult {
-  state: GameState;
-  /** Только новые события автоматизации, созданные в это утро. */
-  events: AutomationEvent[];
-}
-
-export interface AdaptationHookResult {
-  state: GameState;
-  /** Только новые сигналы адаптации, созданные после этого дня. */
-  events: AdaptationEvent[];
-}
-
 export interface DayHooks {
-  /** Утренняя автоматизация: вызывается до расчёта спроса (T-13). */
+  /** Утренняя автоматизация: вызывается до расчёта спроса. */
   runAutomation?: (state: GameState) => AutomationHookResult;
-  /** Адаптация спроса: вызывается после продаж всех магазинов (T-14). */
+  /** Адаптация спроса: вызывается после продаж всех магазинов. */
   applyAdaptation?: (state: GameState, sales: readonly StoreDaySales[]) => AdaptationHookResult;
 }
 
-/** Заглушки хуков для M1: ничего не меняют и не создают событий. */
+/** Боевые хуки по умолчанию: реальная автоматизация и адаптация спроса. */
 export const DEFAULT_DAY_HOOKS: Required<DayHooks> = {
-  runAutomation: (state) => ({ state, events: [] }),
-  applyAdaptation: (state) => ({ state, events: [] }),
+  runAutomation: runAutomationRules,
+  applyAdaptation: adaptDemand,
 };
 
 function createZeroMap(): ProductNumberMap {
@@ -87,6 +66,40 @@ function countByStore<T extends { storeId: string }>(events: readonly T[]): Map<
   return counts;
 }
 
+const EPSILON = 1e-9;
+
+/**
+ * Число обновлений и краткий список изменившихся коэффициентов по магазинам.
+ * Цензурированные сигналы (дефицит) в счётчик обновлений не входят.
+ */
+function summarizeAdaptation(events: readonly AdaptationEvent[]): {
+  updates: Map<string, number>;
+  changes: Map<string, AdaptationChange[]>;
+} {
+  const updates = new Map<string, number>();
+  const changes = new Map<string, AdaptationChange[]>();
+  for (const event of events) {
+    const list = changes.get(event.storeId) ?? [];
+    if (event.censored) {
+      changes.set(event.storeId, list);
+      continue;
+    }
+    updates.set(event.storeId, (updates.get(event.storeId) ?? 0) + 1);
+    const delta = event.factorAfter - event.factorBefore;
+    if (Math.abs(delta) > EPSILON) {
+      list.push({
+        storeId: event.storeId,
+        productId: event.productId,
+        factorBefore: event.factorBefore,
+        factorAfter: event.factorAfter,
+        delta,
+      });
+    }
+    changes.set(event.storeId, list);
+  }
+  return { updates, changes };
+}
+
 function requireStore(state: GameState, storeId: string, context: string): Store {
   const store = getStore(state, storeId);
   if (!store) {
@@ -100,7 +113,7 @@ export function playDay(state: GameState, hooks: DayHooks = {}): GameState {
   const runAutomation = hooks.runAutomation ?? DEFAULT_DAY_HOOKS.runAutomation;
   const applyAdaptation = hooks.applyAdaptation ?? DEFAULT_DAY_HOOKS.applyAdaptation;
 
-  // 1. Утро: правила автоматизации (в M1 — заглушка).
+  // 1. Утро: правила автоматизации до прихода покупателей.
   const morning = runAutomation(state);
   let current = morning.state;
   const rng = rngFromState(current.rngState);
@@ -174,20 +187,22 @@ export function playDay(state: GameState, hooks: DayHooks = {}): GameState {
       lostRevenue,
       automationEvents: 0,
       adaptationUpdates: 0,
+      adaptationChanges: [],
     });
   }
 
-  // 3. Адаптация спроса (в M1 — заглушка).
+  // 3. Адаптация спроса по фактическим продажам дня.
   const adapted = applyAdaptation(current, salesByStore);
   current = adapted.state;
 
   // 4. Итоги дня по каждому магазину.
   const automationCounts = countByStore(morning.events);
-  const adaptationCounts = countByStore(adapted.events);
+  const adaptationSummary = summarizeAdaptation(adapted.events);
   const summaries = pendingSummaries.map((summary) => ({
     ...summary,
     automationEvents: automationCounts.get(summary.storeId) ?? 0,
-    adaptationUpdates: adaptationCounts.get(summary.storeId) ?? 0,
+    adaptationUpdates: adaptationSummary.updates.get(summary.storeId) ?? 0,
+    adaptationChanges: adaptationSummary.changes.get(summary.storeId) ?? [],
   }));
 
   return {
