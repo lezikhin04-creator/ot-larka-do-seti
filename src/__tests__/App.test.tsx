@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { resetUiState } from '@/game/uiStore';
 import { App } from '../App';
 import { SAVE_STORAGE_KEY } from '@/domain/config';
 import { createTestState } from '@/domain/__tests__/fixtures';
@@ -11,16 +12,17 @@ import { loadGame, SAVE_MESSAGES, saveGame } from '@/game/storage';
 let storage: MemoryStorage;
 
 beforeEach(() => {
+  resetUiState();
   storage = new MemoryStorage();
   gameStore.getState().hydrate(storage);
 });
 
-describe('App (M2)', () => {
+describe('Интерфейс игры', () => {
   it('показывает заголовок, факты из конфига и статус «сохранений пока нет»', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'От ларька до сети' })).toBeVisible();
-    expect(screen.getByText('M2 · Бизнес-логика готова')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Начать новую игру' })).toBeVisible();
     expect(screen.getByTestId('save-status')).toHaveTextContent('Сохранений пока нет');
 
     const facts = within(screen.getByRole('region', { name: 'Ключевые параметры игры' }));
@@ -35,7 +37,7 @@ describe('App (M2)', () => {
     expect(facts.getByText(/8\s000\s₽/)).toBeVisible();
   });
 
-  it('после сохранения игры показывает статус «Сохранение найдено» и сводку', () => {
+  it('восстанавливает день и кассу после перезагрузки', () => {
     const state = createTestState({ day: 3, cash: 9500 });
     const fixedDate = new Date();
     expect(saveGame(state, storage, () => fixedDate).ok).toBe(true);
@@ -43,11 +45,9 @@ describe('App (M2)', () => {
 
     render(<App />);
 
-    const status = screen.getByTestId('save-status');
-    expect(status).toHaveTextContent(/Сохранение найдено/);
-    expect(status.className).toContain('status--saved');
-    expect(screen.getByText(/В сохранении: день 3, касса/)).toBeVisible();
-    expect(screen.getByText(/9\s500\s₽/)).toBeVisible();
+    expect(screen.getByTestId('save-status')).toHaveTextContent('Сохранено в браузере');
+    expect(screen.getByTestId('day-chip')).toHaveTextContent('День 3');
+    expect(screen.getByTestId('header-cash')).toHaveTextContent('9 500 ₽');
   });
 
   it('показывает уведомление о повреждённом сохранении и закрывает его по кнопке', async () => {
@@ -77,7 +77,7 @@ describe('App (M2)', () => {
     render(<App />);
 
     const status = screen.getByTestId('save-status');
-    expect(status).toHaveTextContent('Сохранений пока нет');
+    expect(status).toHaveTextContent('Ошибка сохранения');
     expect(screen.getByRole('alert')).toHaveTextContent(SAVE_MESSAGES.quota);
   });
 
@@ -94,9 +94,9 @@ describe('App (M2)', () => {
     render(<App />);
     expect(screen.getByTestId('save-status')).toHaveTextContent('Сохранений пока нет');
 
-    gameStore.getState().setGame(createTestState({ day: 1, cash: 8000 }));
+    act(() => gameStore.getState().setGame(createTestState({ day: 1, cash: 8000 })));
 
-    expect(await screen.findByText(/Сохранение найдено/)).toBeVisible();
+    expect(await screen.findByText(/Сохранено в браузере/)).toBeVisible();
     const loaded = loadGame(storage);
     expect(loaded.status).toBe('loaded');
   });

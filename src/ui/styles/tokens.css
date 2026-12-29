@@ -1,0 +1,86 @@
+/*
+ * Дизайн-токены «От ларька до сети».
+ * Палитра: сливочная бумага, чернила, лесная зелень, томат, горчица и мята.
+ * Документ-компаньон — docs/DESIGN.md (значения должны совпадать).
+ */
+:root {
+  color-scheme: light;
+
+  /* ── Базовая палитра ─────────────────────────────────────────────────── */
+  --paper: #fff7e8;
+  --paper-deep: #f6e8cf;
+  --paper-light: #fffcf6;
+  --surface: #ffffff;
+  --ink: #1f1b16;
+  --ink-soft: #5b5145;
+  --ink-faint: #706355;
+  --line: #1f1b16;
+  --line-soft: #e5d5b9;
+  --forest: #1f3d2b;
+  --forest-soft: #2f5a40;
+  --tomato: #e4572e;
+  --tomato-strong: #c8451f;
+  --tomato-ink: #8f2a12;
+  --mustard: #f2b134;
+  --mustard-deep: #c98f1e;
+  --mint: #dcefdc;
+
+  /* ── Семантические цвета ─────────────────────────────────────────────── */
+  --success: #17663a;
+  --success-bg: #e6f4e6;
+  --success-border: #1f3d2b;
+  --warning: #7a4e00;
+  --warning-bg: #fff1c9;
+  --warning-border: #8a5a00;
+  --danger: #a5321a;
+  --danger-text: #7c2410;
+  --danger-bg: #ffe6df;
+  --info-bg: #fff8e6;
+  --focus: #155eef;
+  --focus-on-dark: #ffe08a;
+
+  /* ── Типографика ─────────────────────────────────────────────────────── */
+  /* @fontsource-variable/manrope и /unbounded подключаются локально в main.tsx */
+  --font-body:
+    'Manrope Variable', 'Manrope', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-display: 'Unbounded Variable', 'Unbounded', 'Segoe UI', system-ui, sans-serif;
+  --text-xs: 11.5px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 17px;
+
+  /* ── Отступы (сетка 4 px) ────────────────────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ── Радиусы, тени, обводки ──────────────────────────────────────────── */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --border-w: 2px;
+  --shadow-sm: 2px 2px 0 var(--line);
+  --shadow: 3px 3px 0 var(--line);
+  --shadow-lg: 6px 6px 0 rgba(31, 27, 22, 0.55);
+
+  /* ── Каркас ──────────────────────────────────────────────────────────── */
+  --page-max: 1200px;
+  --page-pad: 20px;
+  --header-z: 30;
+  --overlay-z: 100;
+  --toast-z: 80;
+  --tap-min: 40px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --page-pad: 14px;
+    --radius-lg: 18px;
+  }
+}

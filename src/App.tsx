@@ -1,8 +1,22 @@
-import { INITIAL_CASH, MAX_STORES, PRODUCTS, RULE_SLOTS_BY_STAGE, UPGRADES } from '@/domain/config';
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { INITIAL_CASH, MAX_STORES, PRODUCTS, RULE_SLOTS_BY_STAGE } from '@/domain/config';
+import { createNewGame } from '@/domain/newGame';
 import { gameStore } from '@/game/store';
-import { formatDateTime, formatRub } from '@/ui/lib/format';
+import { resetUiState, useUiStore, type TabId } from '@/game/uiStore';
+import { Storefront } from '@/ui/components/Storefront';
+import { AppShell } from '@/ui/AppShell';
+import { ToastHost, Button } from '@/ui/components';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { formatRub } from '@/ui/lib/format';
+import { ModalHost } from '@/ui/modals/ModalHost';
+import { AdaptationScreen } from '@/ui/screens/AdaptationScreen';
+import { AutomationScreen } from '@/ui/screens/AutomationScreen';
+import { OperationsScreen } from '@/ui/screens/OperationsScreen';
+import { ProductsScreen } from '@/ui/screens/ProductsScreen';
+import { ReconciliationScreen } from '@/ui/screens/ReconciliationScreen';
+import { StoreScreen } from '@/ui/screens/StoreScreen';
 
-const FACTS = [
+const START_FACTS = [
   { label: 'Товаров в каталоге', value: String(PRODUCTS.length) },
   { label: 'Стартовая касса', value: formatRub(INITIAL_CASH) },
   { label: 'Магазинов в сети', value: `до ${MAX_STORES}` },
@@ -12,140 +26,173 @@ const FACTS = [
   },
 ];
 
-const FOUNDATION_ITEMS = [
+const START_STEPS = [
   {
-    title: 'Каталог и спрос',
-    text: '9 товаров трёх уровней, трафик формата, дни недели, ценовая эластичность и статусы остатков.',
+    icon: '📦',
+    title: 'Закажите товар',
+    text: 'Оформите первую поставку в ларёк: касса уменьшится, полки наполнятся.',
   },
   {
-    title: 'Деньги и журнал',
-    text: 'Поставка «всё или ничего», продажа без оверселла, вывод владельцу и симуляция дня. Каждая операция хранит снимки «до → после».',
+    icon: '🧾',
+    title: 'Продайте или проживите день',
+    text: 'Покупатели придут сами. Следите за чеками, упущенными продажами и остатками.',
   },
   {
-    title: 'Развитие, автоматизация, адаптация',
-    text: 'Ларёк → магазин → сеть → третья точка, правила автозакупок, адаптация спроса, массовый прогон до 30 дней и сверка итогов.',
+    icon: '📈',
+    title: 'Растите и автоматизируйте',
+    text: 'Настройте цены, правила автозакупок и пройдите путь от ларька до сети из трёх точек.',
   },
 ];
 
-const ROADMAP = [
-  `Магазин: выручка от ${formatRub(UPGRADES.upgrade_shop.requiredRevenue)} и касса от ${formatRub(UPGRADES.upgrade_shop.requiredCash)}`,
-  `Сеть: выручка от ${formatRub(UPGRADES.open_network.requiredRevenue)} и касса от ${formatRub(UPGRADES.open_network.requiredCash)}`,
-  `Третья точка: выручка от ${formatRub(UPGRADES.open_store.requiredRevenue)} и касса от ${formatRub(UPGRADES.open_store.requiredCash)}`,
-];
+/** Экран до начала игры: короткое знакомство и кнопка «Начать новую игру». */
+function StartScreen() {
+  const startNewGame = gameStore((state) => state.startNewGame);
 
-export function App() {
-  const hydrated = gameStore((state) => state.hydrated);
-  const game = gameStore((state) => state.game);
-  const saveStatus = gameStore((state) => state.saveStatus);
-  const bootNotice = gameStore((state) => state.bootNotice);
-  const dismissBootNotice = gameStore((state) => state.dismissBootNotice);
-
-  const saveLabel =
-    saveStatus.state === 'saved' && saveStatus.savedAt
-      ? `Сохранение найдено · ${formatDateTime(saveStatus.savedAt)}`
-      : saveStatus.state === 'unavailable'
-        ? 'Хранилище недоступно'
-        : 'Сохранений пока нет';
+  const handleStart = () => {
+    const fresh = createNewGame();
+    startNewGame(fresh);
+    resetUiState();
+  };
 
   return (
-    <div className="page">
-      <header className="hero">
-        <div className="hero__mark" aria-hidden="true">
-          🏪
-        </div>
-        <div className="hero__text">
-          <p className="hero__eyebrow">Тестовое задание · этап M2</p>
-          <h1 className="hero__title">От ларька до сети</h1>
-          <p className="hero__lead">
-            Игра про магазин, учёт и автоматизацию. Бизнес-логика готова: развитие от ларька до
-            сети, автозакупки, адаптация спроса, массовый прогон дней, сверка и fuzz-инварианты.
+    <section className="start-screen" aria-labelledby="start-title" data-testid="start-screen">
+      <div className="start-hero">
+        <div className="start-hero__copy">
+          <p className="eyebrow">День 1 · Ларёк у дома</p>
+          <h2 id="start-title" className="start-hero__title">
+            Откройте свой первый ларёк
+          </h2>
+          <p className="start-hero__lead">
+            У вас {formatRub(INITIAL_CASH)} и пустые полки. Соберите первый заказ, назначьте цены и
+            вырастите бизнес до сети из трёх магазинов.
           </p>
-        </div>
-        <span className="badge">M2 · Бизнес-логика готова</span>
-      </header>
-
-      {bootNotice ? (
-        <div className="notice" role="alert">
-          <span>{bootNotice}</span>
-          <button type="button" className="notice__close" onClick={dismissBootNotice}>
-            Понятно
-          </button>
-        </div>
-      ) : null}
-
-      <section className="facts" aria-label="Ключевые параметры игры">
-        {FACTS.map((fact) => (
-          <div className="fact" key={fact.label}>
-            <span className="fact__label">{fact.label}</span>
-            <strong className="fact__value">{fact.value}</strong>
+          <div className="start-hero__actions">
+            <Button size="lg" onClick={handleStart}>
+              Начать новую игру <span aria-hidden="true">→</span>
+            </Button>
           </div>
-        ))}
-      </section>
+        </div>
+        <Storefront name="Ларёк у дома" format="stall" stocked />
+      </div>
 
-      <main className="grid">
-        <section className="card" aria-labelledby="foundation-title">
-          <h2 id="foundation-title">Что уже работает</h2>
-          <ul className="checklist">
-            {FOUNDATION_ITEMS.map((item) => (
-              <li key={item.title}>
-                <strong>{item.title}.</strong> {item.text}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="card" aria-labelledby="roadmap-title">
-          <h2 id="roadmap-title">Путь бизнеса</h2>
-          <ol className="roadmap">
-            {ROADMAP.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <p className="card__muted">
-            Условия, цены и выгоды зашиты в конфиг и уже работают в движке. Интерфейс управления
-            магазином появится на этапе M3.
-          </p>
-        </section>
-
-        <section className="card card--wide" aria-labelledby="storage-title">
-          <div className="card__row">
-            <div>
-              <h2 id="storage-title">Сохранение</h2>
-              <p className="card__muted">
-                Ключ <code>ot-larka-do-seti.save.v1</code>. После каждого действия состояние
-                автоматически пишется в localStorage, а при загрузке и импорте проверяется схемой;
-                повреждённая запись уходит в резервную копию, и игра стартует заново с понятным
-                сообщением.
-              </p>
-            </div>
-            <span
-              className={`status status--${saveStatus.state}`}
-              data-testid="save-status"
-              aria-live="polite"
-            >
-              {hydrated ? saveLabel : 'Загрузка…'}
+      <ol className="start-steps">
+        {START_STEPS.map((step) => (
+          <li key={step.title} className="start-step">
+            <span className="start-step__icon" aria-hidden="true">
+              {step.icon}
             </span>
-          </div>
-          {saveStatus.state === 'error' && saveStatus.message ? (
-            <p className="error" role="alert">
-              {saveStatus.message}
-            </p>
-          ) : null}
-          {game ? (
-            <p className="card__muted">
-              В сохранении: день {game.day}, касса {formatRub(game.cash)}, операций{' '}
-              {game.operations.length}.
-            </p>
-          ) : null}
-        </section>
-      </main>
+            <h3 className="start-step__title">{step.title}</h3>
+            <p className="start-step__text">{step.text}</p>
+          </li>
+        ))}
+      </ol>
 
-      <footer className="footer">
-        <span>
-          M2: T-09…T-18 развитие · автоматизация · адаптация · массовый прогон · сверка · fuzz
-        </span>
-        <span>Без сервера, платных сервисов и ключей</span>
-      </footer>
-    </div>
+      <section className="start-facts" aria-label="Ключевые параметры игры">
+        <h3 className="start-facts__title">Что внутри</h3>
+        <dl className="facts">
+          {START_FACTS.map((fact) => (
+            <div key={fact.label} className="fact">
+              <dt className="fact__label">{fact.label}</dt>
+              <dd className="fact__value">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </section>
+  );
+}
+
+function ActiveScreen({ tab }: { tab: TabId }) {
+  switch (tab) {
+    case 'store':
+      return <StoreScreen />;
+    case 'products':
+      return <ProductsScreen />;
+    case 'operations':
+      return <OperationsScreen />;
+    case 'automation':
+      return <AutomationScreen />;
+    case 'adaptation':
+      return <AdaptationScreen />;
+    case 'reconciliation':
+      return <ReconciliationScreen />;
+  }
+}
+
+// При переходах сохраняем фильтры и позицию прокрутки уже открытых разделов.
+function GameScreens() {
+  const activeTab = useUiStore((state) => state.activeTab);
+  const preset = useUiStore((state) => state.operationsPreset);
+  const [visited, setVisited] = useState<TabId[]>([activeTab]);
+  if (!visited.includes(activeTab)) setVisited([...visited, activeTab]);
+  const scroll = useRef<Partial<Record<TabId, number>>>({});
+  const previousPreset = useRef(preset);
+  useLayoutEffect(() => {
+    if (previousPreset.current !== preset) {
+      scroll.current.operations = 0;
+      previousPreset.current = preset;
+    }
+    const y = scroll.current[activeTab] ?? 0;
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    const remember = () => {
+      scroll.current[activeTab] = window.scrollY;
+    };
+    window.addEventListener('scroll', remember);
+    return () => window.removeEventListener('scroll', remember);
+  }, [activeTab, preset]);
+  return visited.map((tab) => (
+    <Activity key={tab} mode={tab === activeTab ? 'visible' : 'hidden'}>
+      <ActiveScreen tab={tab} />
+    </Activity>
+  ));
+}
+
+/** Корень приложения: гидратация, уведомление после загрузки, оболочка, экран и слои модалок/тостов. */
+export function App() {
+  const game = gameStore((state) => state.game);
+  const hydrated = gameStore((state) => state.hydrated);
+  const bootNotice = gameStore((state) => state.bootNotice);
+  const dismissBootNotice = gameStore((state) => state.dismissBootNotice);
+  const session = useUiStore((state) => state.session);
+  const saveStatus = gameStore((state) => state.saveStatus);
+
+  useEffect(() => {
+    if (!gameStore.getState().hydrated) {
+      gameStore.getState().hydrate();
+    }
+  }, []);
+
+  return (
+    <ErrorBoundary>
+      <a className="skip-link" href="#main">
+        Перейти к содержимому
+      </a>
+      <AppShell>
+        {bootNotice ? (
+          <div className="notice notice--soft" role="alert" data-testid="boot-notice">
+            <span>{bootNotice}</span>
+            <button type="button" className="notice__close" onClick={dismissBootNotice}>
+              Понятно
+            </button>
+          </div>
+        ) : null}
+        {saveStatus.state === 'error' && saveStatus.message ? (
+          <div className="notice" role="alert">
+            {saveStatus.message} Скачайте прогресс в настройках.
+          </div>
+        ) : null}
+        {!hydrated ? (
+          <p className="app-loading" role="status">
+            Загружаем игру…
+          </p>
+        ) : game === null ? (
+          <StartScreen />
+        ) : (
+          <GameScreens key={session} />
+        )}
+      </AppShell>
+      <ToastHost />
+      <ModalHost />
+    </ErrorBoundary>
   );
 }

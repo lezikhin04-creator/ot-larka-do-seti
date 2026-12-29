@@ -1,0 +1,414 @@
+/* Таблицы данных, сортировка, пагинация и мобильные карточки строк. */
+
+.table-wrap {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: var(--border-w) solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+  -webkit-overflow-scrolling: touch;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 560px;
+  font-size: 13.5px;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 9px 11px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1.5px solid var(--line-soft);
+}
+
+.data-table thead th {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: var(--paper-deep);
+  border-bottom: var(--border-w) solid var(--line);
+}
+
+.data-table tbody tr:last-child > td,
+.data-table tbody tr:last-child > th {
+  border-bottom: none;
+}
+
+.data-table tbody tr:hover {
+  background: #fffdf7;
+}
+
+.data-table tbody th[scope='row'] {
+  font-weight: 700;
+}
+
+.data-table strong {
+  font-weight: 800;
+}
+
+.num-col {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table-count {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.table-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.table-meta .table-count {
+  margin: 0;
+}
+
+.page-size {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+/* ── Сортировка в заголовке ───────────────────────────────────────────────── */
+
+.th-sort {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0;
+  font: inherit;
+  font-size: inherit;
+  font-weight: 800;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.th-sort:hover {
+  color: var(--tomato-ink);
+}
+
+.th-sort--active {
+  color: var(--ink);
+}
+
+.th-sort__icon {
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.th-sort--active .th-sort__icon {
+  color: var(--tomato-strong);
+  opacity: 1;
+}
+
+/* ── Пагинация ────────────────────────────────────────────────────────────── */
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.pager__pages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+
+.pager__btn {
+  min-width: 36px;
+  padding: 6px 11px 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--surface);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-pill);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.pager__btn:hover:not(:disabled) {
+  background: var(--paper-deep);
+}
+
+.pager__btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.pager__num {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.pager__btn--active,
+.pager__btn--active:hover:not(:disabled) {
+  color: #fff8e8;
+  background: var(--forest);
+}
+
+.pager__gap {
+  padding: 0 2px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+/* ── Общие мелочи ячеек ───────────────────────────────────────────────────── */
+
+.cell-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.product-cell {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.product-cell__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+  line-height: 1;
+  background: var(--paper-deep);
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+}
+
+.product-cell__name {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.product-cell__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.product-cell__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.product-cell__hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--danger-text);
+}
+
+.stock-cell {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+
+.stock-cell strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Мобильные карточки вместо строк таблиц ───────────────────────────────── */
+
+@media (max-width: 767px) {
+  .table-wrap:has(> .responsive-table) {
+    overflow: visible;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .data-table.responsive-table {
+    display: block;
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .responsive-table > thead {
+    display: none;
+  }
+  .responsive-table > tbody > tr > :is(td, th) {
+    overflow-wrap: anywhere;
+  }
+  .responsive-table .num-col {
+    white-space: normal;
+  }
+  .responsive-table .op-composition {
+    min-width: 0;
+  }
+
+  .responsive-table > tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .responsive-table > tbody > tr {
+    display: block;
+    padding: 9px 11px;
+    background: var(--surface);
+    border: var(--border-w) solid var(--line);
+    border-radius: 12px;
+    box-shadow: 2px 2px 0 var(--line);
+  }
+
+  .responsive-table > tbody > tr:hover {
+    background: var(--surface);
+  }
+
+  .responsive-table > tbody > tr > td,
+  .responsive-table > tbody > tr > th {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 13px;
+    text-align: right;
+    border-bottom: 1px dashed var(--line-soft);
+  }
+
+  .responsive-table > tbody > tr > td:last-child,
+  .responsive-table > tbody > tr > th:last-child {
+    border-bottom: none;
+  }
+
+  .responsive-table > tbody > tr > td::before,
+  .responsive-table > tbody > tr > th::before {
+    flex: 0 0 auto;
+    max-width: 44%;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.5;
+    color: var(--ink-soft);
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    content: attr(data-label);
+  }
+
+  .responsive-table > tbody > tr > td[data-label='']::before,
+  .responsive-table > tbody > tr > td:not([data-label])::before {
+    display: none;
+  }
+
+  .responsive-table > tbody > tr > td.num-col {
+    text-align: right;
+  }
+
+  .responsive-table > tbody > tr > td > * {
+    min-width: 0;
+  }
+
+  .responsive-table > tbody > tr > td .product-cell {
+    justify-content: flex-end;
+    text-align: left;
+  }
+
+  .responsive-table > tbody > tr > td .stock-cell {
+    align-items: flex-end;
+  }
+
+  /* Раскрытые детали операции — широкая строка-карточка под своей строкой */
+  .responsive-table > tbody > tr.op-detail-row {
+    padding: 0;
+    margin-top: -6px;
+    background: #fffaf0;
+    border-style: dashed;
+    box-shadow: none;
+  }
+
+  .responsive-table > tbody > tr.op-detail-row > td.op-detail-cell {
+    display: block;
+    padding: 0;
+    text-align: left;
+    border-bottom: none;
+  }
+
+  .responsive-table > tbody > tr.op-detail-row > td.op-detail-cell::before {
+    display: none;
+  }
+
+  .responsive-table > tbody > tr.op-row--expanded {
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  .product-cell__meta .tag {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 767px) {
+  .responsive-table .op-composition {
+    max-width: none;
+  }
+  .responsive-table .op-expand-cell {
+    width: auto;
+  }
+  .responsive-table .op-expand-cell .icon-btn {
+    display: inline-flex;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+  }
+  .responsive-table .op-expand-cell .icon-btn::before {
+    content: 'Подробнее';
+    font-size: 13px;
+  }
+  .responsive-table .op-expand-cell .icon-btn[aria-expanded='true']::before {
+    content: 'Свернуть';
+  }
+  .op-items-table tbody tr {
+    box-shadow: none;
+  }
+}

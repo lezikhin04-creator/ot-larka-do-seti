@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('M2: каркас приложения и бизнес-логика', () => {
+test.describe('Первый запуск', () => {
   test('главная страница рендерится без ошибок и горизонтального скролла', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -14,7 +14,7 @@ test.describe('M2: каркас приложения и бизнес-логик�
 
     await expect(page.getByRole('heading', { level: 1, name: 'От ларька до сети' })).toBeVisible();
     await expect(page.getByTestId('save-status')).toHaveText('Сохранений пока нет');
-    await expect(page.getByText('M2 · Бизнес-логика готова')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Начать новую игру' })).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
