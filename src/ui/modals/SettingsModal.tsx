@@ -297,7 +297,7 @@ export function SettingsModal() {
           <p className="field-hint">
             «От ларька до сети» · версия {APP_VERSION} · формат сохранения v{SAVE_VERSION} · формат
             состояния v{GAME_STATE_VERSION}. Ключ хранения — <code>ot-larka-do-seti.save.v1</code>.
-            Работает офлайн, без сервера и внешних сервисов.
+            После загрузки игра работает в браузере. Прогресс хранится на устройстве.
           </p>
         </section>
       </div>

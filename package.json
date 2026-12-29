@@ -1,7 +1,7 @@
 {
   "name": "ot-larka-do-seti",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "От ларька до торговой сети — игра про магазин, учёт и автоматизацию",
   "type": "module",
   "engines": {
@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:live": "playwright test --config=e2e/live.config.ts",
     "test:e2e": "npm run build && playwright test",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build"
   },
