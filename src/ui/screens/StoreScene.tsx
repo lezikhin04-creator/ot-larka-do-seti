@@ -32,24 +32,30 @@ function receiptText(operation: SaleOperation): string {
 // Реагируем только на новую ручную операцию. При загрузке или смене точки эффект не повторяется.
 function TradeEffect({ storeId }: { storeId: string }) {
   const [effect, setEffect] = useState<{ id: string; delivery: boolean } | null>(null);
-  useEffect(
-    () =>
-      gameStore.subscribe(({ game }, previous) => {
-        const op = game?.operations.at(-1);
-        if (
-          !op ||
-          !previous.game ||
-          op.seq !== previous.game.nextIds.operation ||
-          op.source !== 'manual' ||
-          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-          op.type === 'EXPANSION' ||
-          (op.storeId !== null && op.storeId !== storeId)
-        )
-          return;
-        setEffect({ id: op.id, delivery: op.type === 'PURCHASE' });
-      }),
-    [storeId],
-  );
+  useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    // При отмене CSS-анимации браузер не посылает animationend.
+    const clearEffect = () => setEffect(null);
+    reduced?.addEventListener('change', clearEffect);
+    const unsubscribe = gameStore.subscribe(({ game }, previous) => {
+      const op = game?.operations.at(-1);
+      if (
+        !op ||
+        !previous.game ||
+        op.seq !== previous.game.nextIds.operation ||
+        op.source !== 'manual' ||
+        reduced?.matches ||
+        op.type === 'EXPANSION' ||
+        (op.storeId !== null && op.storeId !== storeId)
+      )
+        return;
+      setEffect({ id: op.id, delivery: op.type === 'PURCHASE' });
+    });
+    return () => {
+      unsubscribe();
+      reduced?.removeEventListener('change', clearEffect);
+    };
+  }, [storeId]);
   if (!effect) return null;
   return (
     <span
