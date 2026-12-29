@@ -134,12 +134,87 @@ describe('Магазин', () => {
     expect(id('scene-queue')).toBeVisible();
     tab('automation');
     expect(id('automation-log-table')).toHaveTextContent('Сработало');
+    const from = document.getElementById('auto-log-from')!;
+    change(from, '-1');
+    expect(from).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByTestId('automation-log-table')).toBeNull();
+    change(from, '1');
+    expect(id('automation-log-table')).toHaveTextContent('Сработало');
     fireEvent.click(screen.getByRole('switch'));
     expect(game().rules[0]?.enabled).toBe(false);
+    expect(id('rules-grid')).toHaveTextContent('Правило выключено');
+    tab('store');
+    click('Прожить день');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(game().automationEvents).toHaveLength(1);
+    tab('automation');
     click('Удалить');
     click('Удалить правило');
     expect(game().rules).toHaveLength(0);
     expect(game().automationEvents).toHaveLength(1);
+  });
+});
+
+describe('Журнал и отчёты', () => {
+  it('проверяет дни без удаления знака или запятой, показывает суммы и детали после исправления', () => {
+    start();
+    click('Оформить поставку');
+    change(screen.getByLabelText('Добавить товар в заказ'), 'water');
+    change(screen.getByRole('spinbutton'), '10');
+    click(/^Оформить за/);
+    tab('operations');
+    const from = document.getElementById('ops-from')!;
+    for (const raw of ['-1', '1,5', '1.5', '1e2', '0', '99999999999999999999']) {
+      change(from, raw);
+      expect(from).toHaveValue(raw);
+      expect(from).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByTestId('operations-table')).toBeNull();
+    }
+    change(from, '1');
+    expect(id('operations-totals')).toHaveTextContent('200 ₽');
+    click(/^Раскрыть операцию/);
+    expect(id('operations-table')).toHaveTextContent('Вода');
+    click(/^Свернуть операцию/);
+    tab('reconciliation');
+    expect(id('recon-banner')).toHaveTextContent('Сходится');
+    expect(id('recon-bridge')).toHaveTextContent('7 800 ₽');
+    click('Свой период');
+    const startDay = document.getElementById('recon-from')!;
+    for (const raw of ['-1', '1,5', '', '0']) {
+      change(startDay, raw);
+      expect(id('recon-error')).toHaveTextContent('целыми числами');
+    }
+    change(startDay, '2');
+    expect(id('recon-error')).toHaveTextContent('Поменяйте дни местами');
+    click('Последние 7 дней');
+    expect(id('recon-stock-table')).toHaveTextContent('Вода');
+    expect(id('recon-banner')).toHaveTextContent('Сходится');
+  });
+
+  it('показывает историю и после сброса начинает график с первой новой записи', () => {
+    start();
+    const play = () => {
+      tab('store');
+      click('Прожить день');
+      fireEvent.keyDown(document, { key: 'Escape' });
+    };
+    play();
+    play();
+    tab('adaptation');
+    const slider = screen.getByRole('slider', { name: 'День на графике' });
+    change(slider, '0');
+    expect(id('adaptation-chart-status')).toHaveTextContent('День 1:');
+    click('Сбросить адаптацию');
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Сбросить адаптацию' }),
+    );
+    expect(id('adaptation-chart-empty')).toBeVisible();
+    play();
+    tab('adaptation');
+    expect(id('adaptation-chart-status')).toHaveTextContent('День 3:');
+    const chart = within(id('adaptation-chart')).getByRole('img');
+    expect(chart).toHaveTextContent('д. 2');
+    expect(chart).not.toHaveTextContent('старт');
   });
 });
 

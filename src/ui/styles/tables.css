@@ -412,3 +412,18 @@
     box-shadow: none;
   }
 }
+
+/* На планшете при прокрутке таблицы сохраняем название строки. */
+@media (min-width: 768px) {
+  .responsive-table > thead > tr > th:first-child,
+  .responsive-table > tbody > tr > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--surface);
+    box-shadow: 1px 0 var(--line-soft);
+  }
+  .responsive-table > thead > tr > th:first-child {
+    background-color: var(--paper-deep);
+  }
+}

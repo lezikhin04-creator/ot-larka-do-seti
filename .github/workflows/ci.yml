@@ -36,8 +36,8 @@ jobs:
       - name: Tests with coverage
         run: npm run test:coverage
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install Chromium and Firefox
+        run: npx playwright install --with-deps chromium firefox
 
       - name: Browser acceptance and accessibility tests
         run: npx playwright test --workers=2

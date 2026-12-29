@@ -689,6 +689,7 @@
 
 .upgrade-card__head {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: flex-start;
   justify-content: space-between;
@@ -1033,7 +1034,7 @@
 .rule-card--highlight {
   outline: 3px solid var(--tomato);
   outline-offset: 2px;
-  animation: highlight-pulse 1.2s ease 2;
+  animation: highlight-pulse 0.6s ease 2;
 }
 
 .rule-card__head {
@@ -1531,9 +1532,12 @@
   cursor: pointer;
 }
 
-.chart__hit:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: -3px;
+.chart__slider {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--forest);
+  cursor: pointer;
 }
 
 .chart__legend {

@@ -24,14 +24,20 @@ export function AppShell({ children }: AppShellProps) {
 
   const nav = useRef<HTMLDivElement>(null);
   const saveStatus = gameStore((state) => state.saveStatus);
+  const hasGame = !!game;
   useLayoutEffect(() => {
     const bar = nav.current;
     const current = bar?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!bar || !current) return;
-    const dx = current.getBoundingClientRect().left - bar.getBoundingClientRect().left;
-    if (dx < 0 || dx + current.offsetWidth > bar.clientWidth)
-      bar.scrollLeft += dx + (current.offsetWidth - bar.clientWidth) / 2;
-  }, [activeTab]);
+    const showActiveTab = () => {
+      const dx = current.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+      if (dx < 0 || dx + current.offsetWidth > bar.clientWidth)
+        bar.scrollLeft += dx + (current.offsetWidth - bar.clientWidth) / 2;
+    };
+    showActiveTab();
+    window.addEventListener('resize', showActiveTab);
+    return () => window.removeEventListener('resize', showActiveTab);
+  }, [activeTab, hasGame]);
   const stats = game ? getHeaderStats(game) : null;
   const activeMeta = tabMeta(activeTab);
 
@@ -54,11 +60,15 @@ export function AppShell({ children }: AppShellProps) {
               <dl className="app-kpis" aria-label="Показатели бизнеса">
                 <div className="app-kpi app-kpi--cash">
                   <dt>Касса</dt>
-                  <dd data-testid="header-cash">{formatRub(stats.cash)}</dd>
+                  <dd key={stats.cash} data-testid="header-cash">
+                    {formatRub(stats.cash)}
+                  </dd>
                 </div>
                 <div className="app-kpi app-kpi--owner">
                   <dt>У владельца</dt>
-                  <dd data-testid="header-owner">{formatRub(stats.ownerWithdrawn)}</dd>
+                  <dd key={stats.ownerWithdrawn} data-testid="header-owner">
+                    {formatRub(stats.ownerWithdrawn)}
+                  </dd>
                 </div>
               </dl>
               <div className="app-chips" aria-label="День и этап">

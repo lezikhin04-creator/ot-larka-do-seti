@@ -1,0 +1,130 @@
+/* Декорации не занимают места и не перехватывают нажатия. */
+.trade-effect,
+.confetti {
+  display: none;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .screen {
+    animation: enter-tab 180ms ease-out;
+  }
+  .app-kpi dd {
+    animation: amount-change 440ms ease-out;
+    transform-origin: left center;
+  }
+  .shop-sign {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: sign-sway 600ms ease-in-out infinite alternate;
+  }
+  .trade-effect {
+    display: grid;
+    position: absolute;
+    top: 55%;
+    left: 50%;
+    place-items: center;
+    font-size: 36px;
+    line-height: 1;
+    opacity: 0;
+  }
+  .trade-effect--box {
+    animation: delivery 540ms ease-out;
+  }
+  .trade-effect--coin {
+    width: 38px;
+    height: 38px;
+    font: bold 24px var(--font-display);
+    background: var(--mustard);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 3px 0 var(--ink);
+    animation: coin 560ms ease-out;
+  }
+  .celebration__burst {
+    position: relative;
+  }
+  .confetti {
+    display: block;
+    position: absolute;
+    width: 7px;
+    height: 10px;
+    color: var(--tomato);
+  }
+  .confetti:nth-child(3n) {
+    color: var(--forest);
+  }
+  .confetti:nth-child(3n + 1) {
+    color: var(--mustard);
+  }
+  .confetti::after {
+    content: '';
+    display: block;
+    height: 100%;
+    background: currentColor;
+    opacity: 0;
+    animation: scatter 580ms ease-out 90ms;
+  }
+}
+
+@keyframes enter-tab {
+  from {
+    opacity: 0.7;
+  }
+}
+@keyframes amount-change {
+  40% {
+    transform: scale(1.06);
+    color: var(--forest);
+  }
+}
+@keyframes sign-sway {
+  from {
+    transform: rotate(-0.65deg);
+  }
+  to {
+    transform: rotate(0.65deg);
+  }
+}
+@keyframes delivery {
+  from {
+    transform: translate(-340%, -120%) rotate(-24deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-55%, 10%) rotate(5deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -45%) scale(0.6);
+  }
+}
+@keyframes coin {
+  from {
+    transform: translate(-50%, 0) scale(0.6);
+  }
+  30% {
+    opacity: 1;
+  }
+  75% {
+    transform: translate(80%, -245%) rotate(18deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate(150%, -210%) rotate(30deg);
+  }
+}
+@keyframes scatter {
+  from {
+    transform: translateY(-40px);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-102px) rotate(160deg);
+  }
+}

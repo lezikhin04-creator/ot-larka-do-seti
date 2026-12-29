@@ -261,10 +261,9 @@ strong {
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
+    /* Длительность даже в доли мс включает переход всех свойств на один кадр. */
+    transition: none !important;
+    animation: none !important;
   }
 
   .buyer,

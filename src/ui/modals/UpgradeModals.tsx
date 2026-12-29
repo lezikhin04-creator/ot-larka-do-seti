@@ -218,6 +218,9 @@ export function UpgradeCelebrationModal({ kind }: UpgradeCelebrationModalProps) 
       <div className="celebration">
         <div className="celebration__burst" aria-hidden="true">
           <span>{info.emoji}</span>
+          {Array.from({ length: 12 }, (_, i) => (
+            <i key={i} className="confetti" style={{ transform: `rotate(${i * 30}deg)` }} />
+          ))}
         </div>
         <Badge tone="forest">{info.badge}</Badge>
         <p className="celebration__text">{info.text}</p>

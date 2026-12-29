@@ -209,13 +209,7 @@ export function SettingsModal() {
                 <>
                   <strong>Не удалось импортировать «{importState.filename}»</strong>
                   <p>{importState.error.message}</p>
-                  {importState.error.details && importState.error.details.length > 0 ? (
-                    <ul className="import-preview__details">
-                      {importState.error.details.slice(0, 4).map((detail) => (
-                        <li key={detail}>{detail}</li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  <p>Выберите JSON-файл, скачанный через «Экспортировать прогресс».</p>
                   <p className="field-hint">Текущая игра не изменилась.</p>
                 </>
               ) : (

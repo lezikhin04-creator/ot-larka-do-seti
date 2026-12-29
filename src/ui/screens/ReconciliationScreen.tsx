@@ -1,3 +1,4 @@
+import { parseDay } from '@/ui/lib/day';
 import { useMemo, useState } from 'react';
 import { PRODUCT_CATALOG } from '@/domain/config';
 import { getReconciliation, normalizePeriod, type Reconciliation } from '@/domain/reconciliation';
@@ -16,14 +17,6 @@ const PERIOD_TABS: readonly TabOption<PeriodPreset>[] = [
   { id: 'all', label: 'Всё время' },
   { id: 'custom', label: 'Свой период' },
 ];
-
-function digitsOnly(value: string): string {
-  return value.replace(/[^\d]/g, '').slice(0, 5);
-}
-
-function parseDay(value: string): number | undefined {
-  return value === '' ? undefined : Number(value);
-}
 
 /** Границы периода для пресета. Для «Свой период» возвращает введённые дни как есть. */
 function periodForPreset(
@@ -66,7 +59,7 @@ function collectIssues(recon: Reconciliation, state: GameState): string[] {
 
   if (bridge.discrepancy !== 0) {
     issues.push(
-      `Денежный мост не сходится: касса в игре ${formatRub(bridge.actualEnd)}, по операциям ${formatRub(bridge.calculatedEnd)}, расхождение ${formatSignedRub(bridge.discrepancy)}.`,
+      `Касса не сходится: касса в игре ${formatRub(bridge.actualEnd)}, по операциям ${formatRub(bridge.calculatedEnd)}, расхождение ${formatSignedRub(bridge.discrepancy)}.`,
     );
   }
   for (const error of bridge.chainErrors) {
@@ -175,21 +168,16 @@ export function ReconciliationScreen() {
   const game = gameStore((state) => state.game);
   const [preset, setPreset] = useState<PeriodPreset>('all');
   const [customFrom, setCustomFrom] = useState('1');
-  const [customTo, setCustomTo] = useState('1');
+  const [customTo, setCustomTo] = useState(String(game?.day ?? 1));
   const [storeId, setStoreId] = useState<string>('all');
-
-  // День мог измениться после смены активной вкладки: для «Своего периода»
-  // подставляем актуальный день, если поле ещё не редактировали вручную.
-  const customToValue = customTo === '' ? String(game?.day ?? '') : customTo;
-  const customFromValue = customFrom === '' ? '1' : customFrom;
 
   const result = useMemo(() => {
     if (!game) return null;
-    const period = periodForPreset(preset, game.day, customFromValue, customToValue);
+    const period = periodForPreset(preset, game.day, customFrom, customTo);
     if (!period) {
       return {
         ok: false as const,
-        error: 'Укажите оба дня периода — «с» и «по».',
+        error: 'Укажите оба дня периода целыми числами от 1.',
       };
     }
     if (period.fromDay > period.toDay) {
@@ -211,7 +199,7 @@ export function ReconciliationScreen() {
       return { ok: false as const, error: checked.error.message };
     }
     return { ok: true as const, recon: checked.value };
-  }, [game, preset, customFromValue, customToValue, storeId]);
+  }, [game, preset, customFrom, customTo, storeId]);
 
   if (!game) return null;
 
@@ -224,7 +212,7 @@ export function ReconciliationScreen() {
       <header className="screen__head">
         <div>
           <p className="eyebrow">Сверка учёта</p>
-          <h2 className="screen__title">Всё сходится до рубля</h2>
+          <h2 className="screen__title">Проверка кассы и остатков</h2>
           <p className="screen__lead">
             Сверка пересчитывает кассу и остатки по журналу операций и показывает, из чего сложился
             результат периода. Если цифры где-то разошлись — здесь это будет видно.
@@ -255,7 +243,7 @@ export function ReconciliationScreen() {
                   placeholder="1"
                   value={customFrom}
                   aria-invalid={result !== null && !result.ok}
-                  onChange={(event) => setCustomFrom(digitsOnly(event.target.value))}
+                  onChange={(event) => setCustomFrom(event.target.value)}
                 />
               </div>
               <div className="field field--day">
@@ -271,7 +259,7 @@ export function ReconciliationScreen() {
                   placeholder={String(game.day)}
                   value={customTo}
                   aria-invalid={result !== null && !result.ok}
-                  onChange={(event) => setCustomTo(digitsOnly(event.target.value))}
+                  onChange={(event) => setCustomTo(event.target.value)}
                 />
               </div>
               <Button
@@ -357,7 +345,7 @@ function ReconciliationBody({ recon, state }: ReconciliationBodyProps) {
               : 'Расхождения найдены — проверьте детали ниже'}
           </strong>
           <p className="recon-banner__sub">
-            Дни {recon.fromDay}–{recon.toDay} · {scopeLabel}. Денежный мост{' '}
+            Дни {recon.fromDay}–{recon.toDay} · {scopeLabel}. Касса{' '}
             {bridge.ok ? 'сходится' : 'не сходится'}, сверка с операциями{' '}
             {allCrossOk ? 'без расхождений' : 'есть расхождения'}, остатки{' '}
             {allStockOk ? 'сходятся' : 'не сходятся'}.
@@ -422,8 +410,8 @@ function ReconciliationBody({ recon, state }: ReconciliationBodyProps) {
         <div className="table-wrap" tabIndex={0}>
           <table className="data-table responsive-table recon-bridge-table">
             <caption className="sr-only">
-              Денежный мост за период: касса на начало, выручка, расходы, инвестиции, выводы и касса
-              на конец
+              Движение денег за период: касса на начало, выручка, расходы, инвестиции, выводы и
+              касса на конец
             </caption>
             <thead>
               <tr>
@@ -563,7 +551,7 @@ function ReconciliationBody({ recon, state }: ReconciliationBodyProps) {
           <p className="field-hint">
             Выводы владельцу не привязаны к магазину, поэтому в сверке по магазину «{scopeLabel}»
             строка «Вывод владельцу» равна нулю. Полные выводы — в блоке «Деньги владельцу» и в
-            денежном мосту.
+            расчёте кассы.
           </p>
         ) : null}
       </section>
@@ -686,7 +674,7 @@ function ReconciliationBody({ recon, state }: ReconciliationBodyProps) {
           <li>
             <strong>Инвестиции в развитие</strong> (апгрейд, открытие точек) и{' '}
             <strong>выводы владельцу</strong> уменьшают кассу, но в расходы и операционный результат
-            не входят — в денежном мосту это отдельные строки.
+            не входят — в расчёте кассы это отдельные строки.
           </li>
           <li>
             <strong>Кассовый метод.</strong> Вся поставка попадает в расходы в день оплаты, даже

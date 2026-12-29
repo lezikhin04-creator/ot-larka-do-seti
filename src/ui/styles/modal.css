@@ -460,30 +460,6 @@
   margin-bottom: 0;
 }
 
-.rule-preview__condition,
-.rule-preview__text,
-.rule-preview__note {
-  margin: 0;
-}
-
-.rule-preview__note {
-  font-size: 12.5px;
-  color: var(--danger-text);
-}
-
-.rule-preview__cash {
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.rule-preview__cash--ok {
-  color: var(--success);
-}
-
-.rule-preview__cash--short {
-  color: var(--danger);
-}
-
 /* ── Настройки и импорт ───────────────────────────────────────────────────── */
 
 .settings {

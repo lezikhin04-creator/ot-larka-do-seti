@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useUiStore } from '@/game/uiStore';
 import { AdaptationResetModal } from './AdaptationResetModal';
 import { DeleteRuleModal, RuleFormModal } from './AutomationModals';
@@ -10,8 +11,38 @@ import { SettingsModal } from './SettingsModal';
 import { UpgradeCelebrationModal, UpgradeConfirmModal } from './UpgradeModals';
 import { WithdrawModal } from './WithdrawModal';
 
+// После закрытия окна второе нажатие в той же точке может попасть в действие под ним.
+// Фильтруем только такой повтор. Нажатия клавиш и клики внутри открытого окна не задерживаем.
+function useDialogClickGuard() {
+  useEffect(() => {
+    let last: { dialog: WeakRef<Element>; time: number; x: number; y: number } | undefined;
+    function capture(event: MouseEvent) {
+      const previous = last;
+      last = undefined;
+      if (!event.detail || !(event.target instanceof Element)) return;
+      const { clientX: x, clientY: y, timeStamp: time } = event;
+      if (
+        previous &&
+        (event.detail > 1 || (event instanceof PointerEvent && event.pointerType === 'touch')) &&
+        !previous.dialog.deref()?.isConnected &&
+        time - previous.time < 350 &&
+        Math.hypot(x - previous.x, y - previous.y) < 8
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const dialog = event.target.closest('[role="dialog"]');
+      if (dialog) last = { dialog: new WeakRef(dialog), time, x, y };
+    }
+    document.addEventListener('click', capture, true);
+    return () => document.removeEventListener('click', capture, true);
+  }, []);
+}
+
 /** Единственная точка, где открытая модалка из UI-стора превращается в компонент. */
 export function ModalHost() {
+  useDialogClickGuard();
   const modal = useUiStore((state) => state.modal);
   if (!modal) return null;
 

@@ -10,7 +10,7 @@ import type { ProductId } from '@/domain/types';
 import { gameStore } from '@/game/store';
 import { useUiStore } from '@/game/uiStore';
 import { Button, Modal, Stepper } from '@/ui/components';
-import { cx } from '@/ui/lib/cx';
+import { RuleEstimate } from '@/ui/components/RuleEstimate';
 import { formatRub } from '@/ui/lib/format';
 
 export interface RuleFormModalProps {
@@ -81,12 +81,6 @@ export function RuleFormModal({ ruleId }: RuleFormModalProps) {
   const shownError = error ?? (range.ok ? null : range.message);
 
   const stockNow = store && product ? (store.stock[product.id] ?? 0) : 0;
-  const qty = product ? Math.max(0, targetStock - stockNow) : 0;
-  const cost = product ? qty * product.cost : 0;
-  const cash = game.cash;
-  const enoughCash = cash >= cost;
-  const willTrigger = stockNow <= threshold;
-
   const handleSubmit = () => {
     if (pendingRef.current || badThreshold || badTarget || !range.ok || slotsFull) return;
     pendingRef.current = true;
@@ -97,8 +91,11 @@ export function RuleFormModal({ ruleId }: RuleFormModalProps) {
         ? updateRule(game, ruleId, { storeId, productId, threshold, targetStock })
         : addRule(game, { storeId, productId, threshold, targetStock });
       if (!result.ok) {
-        setError(result.error.message);
-        pushToast(result.error.message, 'error');
+        setError(
+          result.error.code === 'RULE_DUPLICATE'
+            ? result.error.message + ' Измените существующее правило или выберите другой товар.'
+            : result.error.message,
+        );
         return;
       }
       setGame(result.value.state);
@@ -238,56 +235,20 @@ export function RuleFormModal({ ruleId }: RuleFormModalProps) {
         </div>
 
         <div className="rule-preview" data-testid="rule-preview" aria-live="polite">
-          <h3 className="subtitle">Что будет при следующем дне</h3>
-          {product ? (
-            <>
-              <p className="rule-preview__condition">
-                Если остаток «{product.name}» ≤ <strong>{threshold}</strong> → заказать до{' '}
-                <strong>{targetStock}</strong> шт.
-              </p>
-              <p className="rule-preview__text">
-                Сейчас на складе {stockNow} шт.{' '}
-                {qty === 0 ? (
-                  <>Заказ не потребуется: остаток уже не меньше целевого.</>
-                ) : willTrigger ? (
-                  <>
-                    Условие выполнено — правило сработает при следующем дне: заказ{' '}
-                    <strong>
-                      {qty} шт на {formatRub(cost)}
-                    </strong>
-                    .{' '}
-                  </>
-                ) : (
-                  <>
-                    Условие пока не выполнено. Когда остаток опустится до {threshold} шт или ниже,
-                    правило закажет{' '}
-                    <strong>
-                      {qty} шт на {formatRub(cost)}
-                    </strong>
-                    .{' '}
-                  </>
-                )}
-                {qty > 0 ? (
-                  <span
-                    className={cx(
-                      'rule-preview__cash',
-                      enoughCash ? 'rule-preview__cash--ok' : 'rule-preview__cash--short',
-                    )}
-                  >
-                    В кассе {formatRub(cash)} —{' '}
-                    {enoughCash ? 'хватит' : `не хватит ${formatRub(cost - cash)}`}.
-                  </span>
-                ) : null}
-              </p>
-              {qty > 0 && !enoughCash ? (
-                <p className="rule-preview__note">
-                  Если денег не хватит, заказ не создастся: правило запишет пропуск с нехваткой, а
-                  касса и остатки не изменятся.
-                </p>
-              ) : null}
-            </>
+          <h3 className="subtitle">Расчёт заказа на утро</h3>
+          {badThreshold || badTarget || !range.ok ? (
+            <p>Исправьте порог и целевой остаток, чтобы увидеть расчёт.</p>
           ) : (
-            <p className="muted">Выберите товар, чтобы увидеть расчёт.</p>
+            <p className="rule-preview__text">
+              <RuleEstimate
+                stock={stockNow}
+                unitCost={product.cost}
+                cash={game.cash}
+                threshold={threshold}
+                targetStock={targetStock}
+                enabled={existing?.enabled ?? true}
+              />
+            </p>
           )}
         </div>
 

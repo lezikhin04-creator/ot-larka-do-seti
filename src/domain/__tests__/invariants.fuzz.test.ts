@@ -1251,27 +1251,25 @@ function expectHistoryPrefix(
       `события автоматизации изменены в прошлом (№${index + 1})`,
     );
   }
-  if (before.adaptationEvents.length < ADAPTATION_BUFFER_LIMIT) {
-    for (let index = 0; index < before.adaptationEvents.length; index += 1) {
-      check(
-        after.adaptationEvents[index] === before.adaptationEvents[index],
-        context,
-        `журнал адаптации изменён в прошлом (№${index + 1})`,
-      );
-    }
-  } else {
-    // Буфер полон: старые события могли вытесняться, но оставшиеся обязаны идти в том же порядке.
-    const lastBefore = before.adaptationEvents[before.adaptationEvents.length - 1]!;
-    const anchor = after.adaptationEvents.indexOf(lastBefore);
-    check(anchor >= 0, context, 'журнал адаптации потерял последнее событие без сброса');
-    for (let offset = 0; offset <= anchor; offset += 1) {
-      const expected = before.adaptationEvents[before.adaptationEvents.length - 1 - offset];
-      check(
-        after.adaptationEvents[anchor - offset] === expected,
-        context,
-        `журнал адаптации изменён в прошлом (сдвиг ${offset})`,
-      );
-    }
+  // Буфер может переполниться в середине хода, даже если до него оставались места.
+  // За день поступает по сигналу на каждую доступную пару магазин × товар.
+  const perDay = before.stores.reduce(
+    (count, store) => count + getAvailableProducts(store.format).length,
+    0,
+  );
+  const totalSignals = before.adaptationEvents.length + days * perDay;
+  const evicted = Math.max(0, totalSignals - ADAPTATION_BUFFER_LIMIT);
+  check(
+    after.adaptationEvents.length === totalSignals - evicted,
+    context,
+    'после хода неверное число сигналов адаптации',
+  );
+  for (let index = evicted; index < before.adaptationEvents.length; index += 1) {
+    check(
+      after.adaptationEvents[index - evicted] === before.adaptationEvents[index],
+      context,
+      `журнал адаптации изменён в прошлом (№${index + 1})`,
+    );
   }
   check(after.rules === before.rules, context, 'ход дней изменил правила автоматизации');
   check(after.stores.length === before.stores.length, context, 'ход дней изменил число магазинов');
@@ -2631,6 +2629,22 @@ describe('fuzz: инварианты учёта на случайных посл
       }
     },
   );
+
+  it('проверяет сохранённую часть истории при первом переполнении журнала за несколько дней', () => {
+    let before = createNewGame(1, FIXED_DATE);
+    for (let day = 0; day < 124; day++) before = playDay(before);
+    expect(before.adaptationEvents).toHaveLength(496);
+    const bulk = playDays(before, 2);
+    if (!bulk.ok) throw new Error(bulk.error.message);
+    const after = bulk.value.state;
+    expectHistoryPrefix(before, after, 'первое переполнение', 2);
+    expect(after.adaptationEvents[0]).toBe(before.adaptationEvents[4]);
+    const reordered = after.adaptationEvents.slice();
+    reordered[0] = reordered[1]!;
+    expect(() =>
+      expectHistoryPrefix(before, { ...after, adaptationEvents: reordered }, 'подмена', 2),
+    ).toThrow('журнал адаптации изменён в прошлом');
+  });
 
   it('генератор покрывает все виды команд и допустимые диапазоны', async () => {
     const samples = await fc.sample(fc.tuple(gameSeedArb, scenarioArb), {

@@ -114,23 +114,25 @@ export function Storefront({ name, format, stocked }: StorefrontProps) {
           >
             ОТКРЫТО
           </text>
-          <path d="M178 121V94M365 121V94" strokeWidth="9" />
-          <rect x="146" y="68" width="257" height="50" rx="11" fill="#263c30" />
-          <rect x="142" y="64" width="257" height="50" rx="11" fill="#fff5ce" />
-          <circle cx="154" cy="89" r="4" fill={accent} />
-          <circle cx="387" cy="89" r="4" fill={accent} />
-          <text
-            x="271"
-            y="96"
-            textAnchor="middle"
-            fontFamily="var(--font-display)"
-            fontSize={name.length >= 19 ? 12 : name.length >= 15 ? 14 : 19}
-            fontWeight="800"
-            stroke="none"
-            fill="#243729"
-          >
-            {name}
-          </text>
+          <g className="shop-sign">
+            <path d="M178 121V94M365 121V94" strokeWidth="9" />
+            <rect x="146" y="68" width="257" height="50" rx="11" fill="#263c30" />
+            <rect x="142" y="64" width="257" height="50" rx="11" fill="#fff5ce" />
+            <circle cx="154" cy="89" r="4" fill={accent} />
+            <circle cx="387" cy="89" r="4" fill={accent} />
+            <text
+              x="271"
+              y="96"
+              textAnchor="middle"
+              fontFamily="var(--font-display)"
+              fontSize={name.length >= 19 ? 12 : name.length >= 15 ? 14 : 19}
+              fontWeight="800"
+              stroke="none"
+              fill="#243729"
+            >
+              {name}
+            </text>
+          </g>
           {network && <path d="M373 64V26l52 13-52 15" fill={accent} />}
           {Array.from({ length: 9 }, (_, i) => (
             <path

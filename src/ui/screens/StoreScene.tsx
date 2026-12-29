@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { gameStore } from '@/game/store';
+import { getAvailableProducts } from '@/domain/products';
+import { useMemo, useEffect, useState } from 'react';
 import { useUiStore } from '@/game/uiStore';
 import { Storefront } from '@/ui/components/Storefront';
 import { PRODUCT_CATALOG, TIER_LABELS } from '@/domain/config';
@@ -25,6 +27,39 @@ function receiptText(operation: SaleOperation): string {
   return operation.items
     .map((item) => `${PRODUCT_CATALOG[item.productId].name} ×${item.qty}`)
     .join(', ');
+}
+
+// Реагируем только на новую ручную операцию. При загрузке или смене точки эффект не повторяется.
+function TradeEffect({ storeId }: { storeId: string }) {
+  const [effect, setEffect] = useState<{ id: string; delivery: boolean } | null>(null);
+  useEffect(
+    () =>
+      gameStore.subscribe(({ game }, previous) => {
+        const op = game?.operations.at(-1);
+        if (
+          !op ||
+          !previous.game ||
+          op.seq !== previous.game.nextIds.operation ||
+          op.source !== 'manual' ||
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+          op.type === 'EXPANSION' ||
+          (op.storeId !== null && op.storeId !== storeId)
+        )
+          return;
+        setEffect({ id: op.id, delivery: op.type === 'PURCHASE' });
+      }),
+    [storeId],
+  );
+  if (!effect) return null;
+  return (
+    <span
+      key={effect.id}
+      className={cx('trade-effect', effect.delivery ? 'trade-effect--box' : 'trade-effect--coin')}
+      onAnimationEnd={() => setEffect(null)}
+    >
+      {effect.delivery ? '📦' : '₽'}
+    </span>
+  );
 }
 
 /**
@@ -69,6 +104,13 @@ export function StoreScene({ state, store }: StoreSceneProps) {
   const recentReceipts = receipts.slice(-5).reverse();
 
   const isEmpty = available.every((row) => row.stock === 0);
+  const stranded =
+    isEmpty &&
+    state.stores.every((point) =>
+      getAvailableProducts(point.format).every(
+        (p) => point.stock[p.id] === 0 && p.cost > state.cash,
+      ),
+    );
   const buyers = lastDaySales.slice(0, 4);
   const hasHistory = Boolean(lastSummary);
 
@@ -89,6 +131,7 @@ export function StoreScene({ state, store }: StoreSceneProps) {
               format={store.format}
               stocked={!isEmpty}
             />
+            <TradeEffect key={store.id} storeId={store.id} />
             {store.format === 'network' && state.stores.length > 1 ? (
               <div className="scene__map">
                 {state.stores.map((point) => (
@@ -172,10 +215,27 @@ export function StoreScene({ state, store }: StoreSceneProps) {
               <span className="scene__empty-icon" aria-hidden="true">
                 🧺
               </span>
-              <p>Полки пусты. Пополните запасы.</p>
-              <Button size="sm" onClick={() => openModal({ type: 'purchase', storeId: store.id })}>
-                Оформить поставку
-              </Button>
+              {stranded ? (
+                <>
+                  <p>
+                    Все полки пусты. Денег в кассе не хватает даже на один товар. В настройках можно
+                    загрузить сохранение или начать новую игру.
+                  </p>
+                  <Button size="sm" onClick={() => openModal({ type: 'settings' })}>
+                    Перейти в настройки
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p>Полки пусты. Пополните запасы.</p>
+                  <Button
+                    size="sm"
+                    onClick={() => openModal({ type: 'purchase', storeId: store.id })}
+                  >
+                    Оформить поставку
+                  </Button>
+                </>
+              )}
             </div>
           ) : null}
 

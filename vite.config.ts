@@ -33,10 +33,11 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       provider: 'v8',
-      include: ['src/domain/**/*.ts', 'src/game/**/*.ts'],
+      include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/domain/types.ts', 'src/**/__tests__/**', 'src/test/**'],
       reporter: ['text', 'html', 'lcov'],
       thresholds: {
+        lines: 75,
         'src/domain/**/*.ts': {
           lines: 90,
           branches: 85,

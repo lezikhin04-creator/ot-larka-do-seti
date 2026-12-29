@@ -1,9 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react';
-import {
-  getAdaptationSeries,
-  getAdaptationSummary,
-  type AdaptationSeriesPoint,
-} from '@/domain/adaptation';
+import { useLayoutEffect, useId, useMemo, useRef, useState } from 'react';
+import { getAdaptationSummary } from '@/domain/adaptation';
 import { getAvailableProducts } from '@/domain/products';
 import { PRODUCT_CATALOG } from '@/domain/config';
 import type { AdaptationChange, AdaptationEvent, GameState, ProductId } from '@/domain/types';
@@ -94,15 +90,27 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
         .sort((a, b) => a.day - b.day),
     [state.adaptationEvents, storeId, productId],
   );
-  const series: AdaptationSeriesPoint[] = useMemo(
-    () => getAdaptationSeries(state, storeId, productId),
-    [state, storeId, productId],
-  );
+  const canvas = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number>(CHART.width);
+  const [hover, setHover] = useState<number | null>(null);
+  const hasData = events.length > 0;
+  useLayoutEffect(() => {
+    if (!canvas.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) {
+        setWidth(Math.min(CHART.width, Math.max(300, Math.round(entry.contentRect.width))));
+      }
+    });
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, [hasData]);
 
   const config = state.config.adaptation;
   const product = PRODUCT_CATALOG[productId];
 
-  if (events.length === 0) {
+  const first = events[0];
+  const last = events.at(-1);
+  if (!first || !last) {
     return (
       <div className="chart-empty" data-testid="adaptation-chart-empty">
         <EmptyState
@@ -114,22 +122,25 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
     );
   }
 
-  const { width: W, height: H, left: L, right: R, top: T, bottom: B, barArea } = CHART;
+  const W = width;
+  const { height: H, left: L, right: R, top: T, bottom: B, barArea } = CHART;
   const plotRight = W - R;
   const plotBottom = H - B;
   const plotWidth = plotRight - L;
   const plotHeight = plotBottom - T;
-  const maxDay = Math.max(1, ...events.map((event) => event.day));
+  // Журнал ограничен по длине и очищается при сбросе. До первого сигнала история неизвестна.
+  const startDay = first.day - 1;
+  const span = last.day - startDay;
   const maxUnits = Math.max(1, ...events.map((event) => Math.max(event.sold, event.baseInterest)));
-  const barWidth = Math.max(6, Math.min(26, (plotWidth / (maxDay + 1)) * 0.5));
+  const barWidth = Math.min(26, (plotWidth / span) * 0.6);
 
-  const x = (day: number): number => L + (day / maxDay) * plotWidth;
+  const x = (day: number): number => L + ((day - startDay) / span) * plotWidth;
   const yFactor = (factor: number): number =>
     plotBottom - ((factor - config.min) / (config.max - config.min)) * plotHeight;
   const yUnits = (units: number): number => plotBottom - (units / maxUnits) * barArea;
 
   // Ступенчатая линия коэффициента: горизонталь до дня события, затем вертикаль к новому значению.
-  let factorPath = `M ${x(0).toFixed(1)} ${yFactor(config.initial).toFixed(1)}`;
+  let factorPath = `M ${x(startDay).toFixed(1)} ${yFactor(first.factorBefore).toFixed(1)}`;
   for (const event of events) {
     factorPath += ` H ${x(event.day).toFixed(1)} V ${yFactor(event.factorAfter).toFixed(1)}`;
   }
@@ -142,19 +153,16 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
     .map((event) => `${x(event.day).toFixed(1)},${yUnits(event.baseInterest).toFixed(1)}`)
     .join(' ');
   const gridValues = [config.min, config.initial, config.max];
-  const tickDays = series.length > 0 ? [...new Set([0, ...events.map((event) => event.day)])] : [0];
+  const tickDays = [startDay, ...events.map((event) => event.day)];
   const shownTickDays =
-    tickDays.length <= 7
+    tickDays.length * 70 <= plotWidth
       ? tickDays
-      : [
-          0,
-          tickDays[Math.floor((tickDays.length - 1) / 2)] ?? 0,
-          tickDays[tickDays.length - 1] ?? 0,
-        ];
-
-  const active = activeIndex !== null ? events[activeIndex] : undefined;
-  const activePoint = activeIndex !== null ? factorPoints[activeIndex] : undefined;
-  const tooltipWidth = 240;
+      : [startDay, tickDays[Math.floor(tickDays.length / 2)] ?? first.day, last.day];
+  const selected = Math.min(activeIndex ?? events.length - 1, events.length - 1);
+  const index = hover ?? selected;
+  const active = events[index];
+  const activePoint = hover !== null || activeIndex !== null ? factorPoints[index] : undefined;
+  const tooltipWidth = 274;
   const tooltipHeight = 52;
   const tooltipX = activePoint
     ? Math.min(W - tooltipWidth - 4, Math.max(4, activePoint.x - tooltipWidth / 2))
@@ -168,12 +176,12 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
       <figcaption id={titleId} className="chart__caption">
         Коэффициент спроса, продажи и базовое ожидание · {storeName} · {product.icon} {product.name}
       </figcaption>
-      <div className="chart__canvas">
+      <div className="chart__canvas" ref={canvas} onMouseLeave={() => setHover(null)}>
         <svg
           className="chart__svg"
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label={`График адаптации спроса: ${product.name}, ${storeName}. Дней с данными: ${events.length}. Текущий коэффициент ${formatFactor(series[series.length - 1]?.factor ?? config.initial)}.`}
+          aria-label={`График адаптации спроса: ${product.name}, ${storeName}. Дней с данными: ${events.length}. Текущий коэффициент ${formatFactor(last.factorAfter)}.`}
         >
           {gridValues.map((value, index) => (
             <g key={value} className="chart__grid">
@@ -215,7 +223,7 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
               key={`dot-${point.day}`}
               cx={point.x}
               cy={point.y}
-              r={activeIndex === index ? 5.5 : 4}
+              r={activePoint === point ? 5.5 : Math.min(4, plotWidth / span / 2)}
               className={cx(
                 'chart__point',
                 events[index]?.censored ? 'chart__point--censored' : 'chart__point--normal',
@@ -228,7 +236,7 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
               key={`tick-${day}`}
               x={x(day)}
               y={plotBottom + 20}
-              textAnchor="middle"
+              textAnchor={day === last.day ? 'end' : 'middle'}
               className="chart__axis-label"
             >
               {day === 0 ? 'старт' : `д. ${day}`}
@@ -260,26 +268,19 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
           {events.map((event, index) => {
             const point = factorPoints[index];
             if (!point) return null;
-            const half = Math.max(barWidth / 2 + 4, plotWidth / maxDay / 2);
+            const half = plotWidth / span / 2;
             const rectX = Math.max(L, point.x - half);
-            const rectW = Math.min(plotRight - rectX, half * 2);
+            const rectW = Math.min(W - rectX, half * 2);
             return (
               <rect
                 key={`hit-${event.day}`}
                 x={rectX}
                 y={T}
-                width={Math.max(8, rectW)}
+                width={rectW}
                 height={plotHeight}
                 className="chart__hit"
-                tabIndex={0}
-                role="img"
-                aria-label={`День ${event.day}: продано ${event.sold} шт, базовое ожидание ${formatDecimal(event.baseInterest, 1)}, коэффициент ${formatFactor(event.factorBefore)} → ${formatFactor(event.factorAfter)}${event.censored ? ', дефицит — пропущено' : ''}`}
-                onMouseEnter={() => setActiveIndex(index)}
-                onMouseLeave={() =>
-                  setActiveIndex((current) => (current === index ? null : current))
-                }
-                onFocus={() => setActiveIndex(index)}
-                onBlur={() => setActiveIndex((current) => (current === index ? null : current))}
+                onMouseMove={() => setHover(index)}
+                onClick={() => setActiveIndex(index)}
               />
             );
           })}
@@ -298,6 +299,22 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
         </span>
       </div>
 
+      {events.length > 1 && (
+        <input
+          type="range"
+          className="chart__slider"
+          aria-label="День на графике"
+          min={0}
+          max={events.length - 1}
+          value={selected}
+          aria-valuetext={`День ${events[selected]?.day}`}
+          onFocus={() => setHover(null)}
+          onChange={(event) => {
+            setHover(null);
+            setActiveIndex(Number(event.currentTarget.value));
+          }}
+        />
+      )}
       <p className="chart__status" role="status" data-testid="adaptation-chart-status">
         {active ? (
           <>
@@ -318,7 +335,7 @@ function AdaptationChart({ state, storeId, productId, storeName }: AdaptationCha
             )}
           </>
         ) : (
-          'Наведите курсор или нажмите Tab на точках графика, чтобы увидеть продажи, базовое ожидание и изменение коэффициента за день.'
+          'Выберите день на графике.'
         )}
       </p>
     </figure>
@@ -514,28 +531,24 @@ export function AdaptationScreen() {
             📈 Что и как адаптируется
           </h3>
           <p>
-            У каждой пары «магазин × товар» есть коэффициент спроса <strong>f</strong>. Он умножает
-            базовое ожидание спроса: спрос = база × трафик × цена × день недели × <strong>f</strong>{' '}
-            × случайный шум. Старт — <strong>{formatFactor(config.initial)}</strong>, границы — от{' '}
-            <strong>{formatFactor(config.min)}</strong> до{' '}
-            <strong>{formatFactor(config.max)}</strong>. Продали больше ожидаемого — коэффициент
-            растёт, меньше — снижается и плавно возвращается к {formatFactor(config.initial)}.
+            Для каждого товара в каждой точке игра рассчитывает ожидаемые продажи с учётом цены,
+            трафика и дня недели. Коэффициент спроса умножает это ожидание. Например, при ожидании
+            10 штук и коэффициенте 1.20 спрос до случайных колебаний составит 12 штук.
           </p>
           <p className="formula">
-            f<sub>новое</sub> = clamp( f + α × (ratio − f) + β × (1 − f), {formatFactor(config.min)}
-            , {formatFactor(config.max)} ), где ratio = продано / базовое ожидание
+            Новый коэффициент = текущий + α × (продажи / ожидание − текущий) + β × (1 − текущий)
           </p>
           <ul className="intro-card__facts">
             <li>
-              <strong>Сигнал</strong> — фактические продажи за день против базового ожидания.
+              Чем больше продано по сравнению с ожиданием, тем выше сигнал. Коэффициент приближается
+              к сигналу и одновременно немного смещается к 1.
             </li>
             <li>
-              <strong>Цензурирование:</strong> если товара не хватило (был дефицит) или полка была
-              пуста, день не меняет коэффициент — система не делает вывода из нехватки.
+              Если товар закончился и покупателям его не хватило или полка изначально была пуста,
+              коэффициент не меняется. Пополните запасы для следующего дня.
             </li>
             <li>
-              <strong>Прошлые операции не изменяются:</strong> адаптация влияет только на будущие
-              дни и сохраняется вместе с прогрессом.
+              На графике видна история для выбранной точки. Сброс действует сразу на всю сеть.
             </li>
           </ul>
         </div>
@@ -585,7 +598,7 @@ export function AdaptationScreen() {
           </div>
           <div className="summary-pills" aria-label="Сводка по журналу сигналов">
             <Badge tone="forest">обновлений: {formatNumber(summary.updates)}</Badge>
-            <Badge tone="neutral">цензурировано: {formatNumber(summary.censored)}</Badge>
+            <Badge tone="neutral">пропущено: {formatNumber(summary.censored)}</Badge>
           </div>
         </div>
 
@@ -871,6 +884,7 @@ export function AdaptationScreen() {
             </div>
           </div>
           <AdaptationChart
+            key={pairKey(chartStore.id, chartProduct.id) + game.adaptationResets.length}
             state={game}
             storeId={chartStore.id}
             productId={chartProduct.id}
@@ -893,7 +907,7 @@ export function AdaptationScreen() {
             </h3>
             <p className="section-lead">
               Последние события адаптации: что продано, каким было базовое ожидание и как изменился
-              коэффициент. Цензурированные дни (дефицит) помечены серым.
+              коэффициент. Серым отмечены дни, когда не хватило товара.
             </p>
           </div>
         </div>
@@ -932,7 +946,7 @@ export function AdaptationScreen() {
                     <th scope="col">Товар</th>
                     <th scope="col">Продано</th>
                     <th scope="col">Базовое ожидание</th>
-                    <th scope="col">Ratio</th>
+                    <th scope="col">Продано / ожидание</th>
                     <th scope="col">Коэффициент</th>
                     <th scope="col">Сигнал</th>
                   </tr>
@@ -954,7 +968,7 @@ export function AdaptationScreen() {
                       </td>
                       <td data-label="Продано">{event.sold} шт</td>
                       <td data-label="Базовое ожидание">{formatDecimal(event.baseInterest, 1)}</td>
-                      <td data-label="Ratio">{formatDecimal(event.ratio, 2)}</td>
+                      <td data-label="Продано / ожидание">{formatDecimal(event.ratio, 2)}</td>
                       <td data-label="Коэффициент">
                         {event.censored ? (
                           <span className="muted">
@@ -981,7 +995,7 @@ export function AdaptationScreen() {
             </div>
             {journalEvents.length > JOURNAL_LIMIT ? (
               <p className="field-hint">
-                В журнале хранятся последние 500 сигналов; здесь показаны {JOURNAL_LIMIT} самых
+                В журнале хранятся последние 500 сигналов, здесь показаны {JOURNAL_LIMIT} самых
                 свежих. Выберите магазин, чтобы сузить список.
               </p>
             ) : null}

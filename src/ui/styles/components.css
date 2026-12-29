@@ -1391,11 +1391,24 @@ select.input {
   .tabs__btn,
   .input,
   .stepper__btn,
+  .stepper__input,
+  .chip-btn,
+  .link-btn,
+  .switch,
+  .toast__close,
+  .check,
+  .notice__close,
+  .filter-chip__clear,
   .price-btn {
     min-height: 44px;
   }
   .icon-btn,
   .stepper__btn,
+  .stepper__input,
+  .chip-btn,
+  .toast__close,
+  .notice__close,
+  .filter-chip__clear,
   .app-action {
     min-width: 44px;
   }

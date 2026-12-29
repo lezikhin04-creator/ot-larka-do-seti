@@ -1,3 +1,4 @@
+import { parseDayFilter } from '@/ui/lib/day';
 import { useMemo, useRef, useState } from 'react';
 import { getActiveStore } from '@/domain/expansion';
 import {
@@ -39,14 +40,6 @@ const EMPTY_PAGE: OperationsPage = {
   total: 0,
   totals: { revenue: 0, purchases: 0, investments: 0, withdrawals: 0 },
 };
-
-function digitsOnly(value: string): string {
-  return value.replace(/[^\d]/g, '').slice(0, 5);
-}
-
-function parseDay(value: string): number | undefined {
-  return value === '' ? undefined : Number(value);
-}
 
 /** Номера страниц с многоточиями: 1 … 4 5 6 … 20. */
 function pageWindow(current: number, total: number): (number | 'gap')[] {
@@ -93,12 +86,12 @@ interface FiltersState {
  * «только выводы» + «только автоматизация»), помечаются флагом impossible.
  */
 function buildOperationsQuery(filters: FiltersState): {
+  dayError: string | null;
   impossible: boolean;
   query: OperationsQuery;
 } {
-  const from = parseDay(filters.fromDay);
-  const to = parseDay(filters.toDay);
-  let impossible = from !== undefined && to !== undefined && from > to;
+  const { from, to, dayError } = parseDayFilter(filters.fromDay, filters.toDay);
+  let impossible = dayError !== null;
 
   let types: OperationType[] | undefined;
   if (filters.storeFilter === 'owner') {
@@ -139,7 +132,7 @@ function buildOperationsQuery(filters: FiltersState): {
     pageSize: filters.pageSize,
     page: 1,
   };
-  return { impossible, query };
+  return { dayError, impossible, query };
 }
 
 interface OperationDetailsProps {
@@ -358,10 +351,6 @@ function OperationsView({ preset }: OperationsViewProps) {
   const rows = pageData.rows;
   const totals = pageData.totals;
   const netCash = totals.revenue - totals.purchases - totals.investments - totals.withdrawals;
-  const from = parseDay(fromDay);
-  const to = parseDay(toDay);
-  const dayOrderBroken = from !== undefined && to !== undefined && from > to;
-
   const startIndex = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const endIndex = Math.min(total, safePage * pageSize);
   const pages = pageWindow(safePage, totalPages);
@@ -510,9 +499,9 @@ function OperationsView({ preset }: OperationsViewProps) {
             autoComplete="off"
             placeholder="1"
             value={fromDay}
-            aria-invalid={dayOrderBroken}
+            aria-invalid={!!built.dayError}
             onChange={(event) => {
-              setFromDay(digitsOnly(event.target.value));
+              setFromDay(event.target.value);
               setPage(1);
             }}
           />
@@ -529,9 +518,9 @@ function OperationsView({ preset }: OperationsViewProps) {
             autoComplete="off"
             placeholder={String(game.day)}
             value={toDay}
-            aria-invalid={dayOrderBroken}
+            aria-invalid={!!built.dayError}
             onChange={(event) => {
-              setToDay(digitsOnly(event.target.value));
+              setToDay(event.target.value);
               setPage(1);
             }}
           />
@@ -599,9 +588,9 @@ function OperationsView({ preset }: OperationsViewProps) {
         </div>
       ) : null}
 
-      {dayOrderBroken ? (
+      {built.dayError ? (
         <p className="form-error" role="alert">
-          Период пуст: день начала ({from}) больше дня окончания ({to}). Поменяйте дни местами.
+          {built.dayError}
         </p>
       ) : null}
 

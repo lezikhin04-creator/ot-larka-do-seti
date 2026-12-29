@@ -1,22 +1,16 @@
+import { parseDayFilter } from '@/ui/lib/day';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toggleRule } from '@/domain/automation';
 import { getBusinessStage, getRuleSlots, STAGE_LABELS } from '@/domain/capabilities';
-import { AUTOMATION_LIMITS, PRODUCT_CATALOG } from '@/domain/config';
+import { AUTOMATION_LIMITS, PRODUCT_CATALOG, RULE_SLOTS_BY_STAGE } from '@/domain/config';
 import type { AutomationEvent, AutomationRule, GameState } from '@/domain/types';
 import { gameStore } from '@/game/store';
 import { useUiStore } from '@/game/uiStore';
 import { Badge, Button, EmptyState, StatCard } from '@/ui/components';
+import { RuleEstimate } from '@/ui/components/RuleEstimate';
 import { cx } from '@/ui/lib/cx';
 import { formatNumber, formatRub } from '@/ui/lib/format';
 import { describeAutomationEvent, productIcon, productName } from '@/ui/lib/labels';
-
-function digitsOnly(value: string): string {
-  return value.replace(/[^\d]/g, '').slice(0, 5);
-}
-
-function parseDay(value: string): number | undefined {
-  return value === '' ? undefined : Number(value);
-}
 
 function storeNameOf(state: GameState, storeId: string): string {
   return state.stores.find((store) => store.id === storeId)?.name ?? storeId;
@@ -57,17 +51,6 @@ function RuleCard({
   const store = game.stores.find((candidate) => candidate.id === rule.storeId);
   const storeName = store?.name ?? rule.storeId;
   const stock = store?.stock[rule.productId] ?? 0;
-  const cash = game.cash;
-
-  const triggersNow = stock <= rule.threshold;
-  // Если правило сработает прямо сейчас — заказ до цели; если остаток ещё выше
-  // порога — показываем максимальный заказ в момент достижения порога.
-  const qty = triggersNow
-    ? Math.max(0, rule.targetStock - stock)
-    : Math.max(0, rule.targetStock - rule.threshold);
-  const cost = qty * product.cost;
-  const shortfall = Math.max(0, cost - cash);
-
   return (
     <article
       ref={cardRef}
@@ -117,25 +100,14 @@ function RuleCard({
       </p>
 
       <p className="rule-card__estimate">
-        {triggersNow ? (
-          <>
-            Сейчас на полке <strong>{stock} шт</strong> — правило сработает следующим утром: заказ{' '}
-            <strong>
-              {qty} шт на {formatRub(cost)}
-            </strong>
-            . В кассе {formatRub(cash)} —{' '}
-            <span className={cx(shortfall > 0 ? 'text-danger' : 'text-ok')}>
-              {shortfall > 0 ? `не хватит ${formatRub(shortfall)}` : 'хватит'}
-            </span>
-            .
-          </>
-        ) : (
-          <>
-            Сейчас на полке {stock} шт. Когда остаток опустится до {rule.threshold} шт или ниже,
-            правило закажет до цели: до <strong>{qty} шт</strong> на{' '}
-            <strong>{formatRub(cost)}</strong>.
-          </>
-        )}
+        <RuleEstimate
+          stock={stock}
+          unitCost={product.cost}
+          cash={game.cash}
+          threshold={rule.threshold}
+          targetStock={rule.targetStock}
+          enabled={rule.enabled}
+        />
       </p>
 
       <div
@@ -193,12 +165,9 @@ export function AutomationScreen() {
     return map;
   }, [game?.automationEvents]);
 
-  const logFromDay = parseDay(logFrom);
-  const logToDay = parseDay(logTo);
-  const logDayBroken = logFromDay !== undefined && logToDay !== undefined && logFromDay > logToDay;
-
+  const { from: logFromDay, to: logToDay, dayError } = parseDayFilter(logFrom, logTo);
   const filteredLog = useMemo(() => {
-    if (!game) return [];
+    if (!game || dayError) return [];
     const events = game.automationEvents.filter((event) => {
       if (logStore !== 'all' && event.storeId !== logStore) return false;
       if (logStatus === 'executed' && event.status !== 'executed') return false;
@@ -209,7 +178,7 @@ export function AutomationScreen() {
     });
     // Журнал append-only, поэтому обратный порядок даёт сортировку «день desc, затем id desc».
     return events.reverse();
-  }, [game, logStore, logStatus, logFromDay, logToDay]);
+  }, [game, logStore, logStatus, logFromDay, logToDay, dayError]);
 
   if (!game) return null;
 
@@ -221,7 +190,7 @@ export function AutomationScreen() {
   const logFiltersActive =
     logStore !== 'all' || logStatus !== 'all' || logFrom !== '' || logTo !== '';
   const LOG_LIMIT = 60;
-  const visibleLog = logDayBroken ? [] : filteredLog.slice(0, LOG_LIMIT);
+  const visibleLog = filteredLog.slice(0, LOG_LIMIT);
 
   const executed = filteredLog.filter((event) => event.status === 'executed');
   const skipped = filteredLog.filter((event) => event.status === 'skipped_insufficient_funds');
@@ -237,7 +206,7 @@ export function AutomationScreen() {
     const name = productName(rule.productId);
     pushToast(
       result.value.rule.enabled
-        ? `Правило для «${name}» включено — оно сработает утром следующего дня, если остаток ≤ ${rule.threshold} шт.`
+        ? `Правило для «${name}» включено. Проверка пройдёт утром. Порог — ${rule.threshold} шт.`
         : `Правило для «${name}» выключено — заказы по нему больше не создаются.`,
       'success',
     );
@@ -297,7 +266,8 @@ export function AutomationScreen() {
             остатки не меняются.
           </li>
           <li>
-            Слотов правил: ларёк — 1, магазин — 3, сеть — 6 (общие для всех магазинов). Для пары
+            Лимит правил для ларька — {RULE_SLOTS_BY_STAGE.stall}, для магазина —{' '}
+            {RULE_SLOTS_BY_STAGE.shop}, для всей сети — {RULE_SLOTS_BY_STAGE.network}. Для пары
             «магазин × товар» действует одно правило; порог от {AUTOMATION_LIMITS.minThreshold} до{' '}
             {AUTOMATION_LIMITS.maxTargetStock - 1}, цель до {AUTOMATION_LIMITS.maxTargetStock} шт,
             порог всегда меньше цели.
@@ -444,8 +414,8 @@ export function AutomationScreen() {
               autoComplete="off"
               placeholder="1"
               value={logFrom}
-              aria-invalid={logDayBroken}
-              onChange={(event) => setLogFrom(digitsOnly(event.target.value))}
+              aria-invalid={!!dayError}
+              onChange={(event) => setLogFrom(event.target.value)}
             />
           </div>
           <div className="field field--day">
@@ -460,8 +430,8 @@ export function AutomationScreen() {
               autoComplete="off"
               placeholder={String(game.day)}
               value={logTo}
-              aria-invalid={logDayBroken}
-              onChange={(event) => setLogTo(digitsOnly(event.target.value))}
+              aria-invalid={!!dayError}
+              onChange={(event) => setLogTo(event.target.value)}
             />
           </div>
           {logFiltersActive ? (
@@ -473,13 +443,11 @@ export function AutomationScreen() {
           ) : null}
         </div>
 
-        {logDayBroken ? (
+        {dayError ? (
           <p className="form-error" role="alert">
-            Период пуст: день начала ({logFromDay}) больше дня окончания ({logToDay}).
+            {dayError}
           </p>
-        ) : null}
-
-        {game.automationEvents.length === 0 ? (
+        ) : game.automationEvents.length === 0 ? (
           <EmptyState
             icon="📭"
             title="Правила ещё не срабатывали"

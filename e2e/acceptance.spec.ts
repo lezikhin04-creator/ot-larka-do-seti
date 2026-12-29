@@ -1,8 +1,10 @@
+import { SAVE_STORAGE_KEY } from '../src/domain/config';
+import type { GameState } from '../src/domain/types';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-const stateOf = (page: Page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('ot-larka-do-seti.save.v1')!).state);
+const stateOf = (page: Page): Promise<GameState> =>
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state, SAVE_STORAGE_KEY);
 
 test('Торговля, дефицит, автоматизация, сверка и сеть', async ({ page }, info) => {
   test.setTimeout(90000);
@@ -33,7 +35,7 @@ test('Торговля, дефицит, автоматизация, сверка
       ),
     );
     expect.soft(extra, name).toBeLessThanOrEqual(1);
-    if (process.env.SCREENSHOTS) {
+    if (process.env.SCREENSHOTS && info.project.name.endsWith('chromium')) {
       const folder = info.project.name.split('-')[0];
       await page.screenshot({
         path: 'docs/screenshots/' + folder + '/' + name + '.png',
@@ -57,6 +59,7 @@ test('Торговля, дефицит, автоматизация, сверка
     await button(name).click();
     await confirm(name);
     await expect(id('upgrade-celebration')).toBeVisible();
+    if (name.test('Открыть сеть')) await check('celebration');
     await escape();
     await page.evaluate(() => window.scrollTo(0, 0));
   };
@@ -65,6 +68,14 @@ test('Торговля, дефицит, автоматизация, сверка
   await button('Начать новую игру').click();
   await button('Понятно').click();
   await expect(id('header-cash')).toHaveText('8 000 ₽');
+  // Повторяемая партия для проверки итогов и снимков. Меняется только seed тестового сохранения.
+  await page.evaluate((key) => {
+    const fresh = JSON.parse(localStorage.getItem(key)!);
+    fresh.state.rngState = 942;
+    localStorage.setItem(key, JSON.stringify(fresh));
+  }, SAVE_STORAGE_KEY);
+  await page.reload();
+  await expect(id('store-scene')).toBeVisible();
   await check('stall');
   await buy('500');
   await expect(id('purchase-indicator')).toContainText('Не хватает 2 000 ₽');
@@ -75,6 +86,8 @@ test('Торговля, дефицит, автоматизация, сверка
   await confirm(/^Оформить за/);
   await expect(id('shelf-water')).toContainText('400 шт');
   await expect(id('header-cash')).toHaveText('0 ₽');
+  expect((await stateOf(page)).operations[0]).toMatchObject({ type: 'PURCHASE', cashDelta: -8000 });
+  await check('stocked');
   await sell('401');
   await expect(id('sale-deficit')).toContainText('400');
   await expect(button(/^Продать за/)).toBeDisabled();
@@ -89,6 +102,10 @@ test('Торговля, дефицит, автоматизация, сверка
   await confirm(/^Вывести/);
   await expect(id('header-owner')).toHaveText('60 ₽');
   await expect(id('header-cash')).toHaveText('10 ₽');
+  expect((await stateOf(page)).operations.at(-1)).toMatchObject({
+    type: 'WITHDRAWAL',
+    cashDelta: -60,
+  });
 
   await tab('automation');
   await button('Новое правило').click();
@@ -108,7 +125,7 @@ test('Торговля, дефицит, автоматизация, сверка
   await escape();
   await tab('automation');
   await expect(id('automation-log-table')).toContainText('Сработало');
-  await id('rules-grid').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.locator('#auto-rules-title').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await check('automation');
   await button(/^Открыть операцию/)
     .first()
@@ -128,6 +145,17 @@ test('Торговля, дефицит, автоматизация, сверка
   await page.getByLabel('Только автоматизация').check();
   await page.locator('#ops-search').fill('хлеб');
   await expect(id('operations-table')).toContainText('Хлеб');
+  const orders = (await stateOf(page)).operations.filter(
+    (op) => op.source === 'auto' && op.day >= 3 && op.day <= 16,
+  );
+  expect(orders.length).toBeGreaterThan(0);
+  const total = orders.reduce((sum, op) => sum + op.amount, 0);
+  await expect(id('operations-totals').locator('.stat-card__value').first()).toHaveText(
+    String(orders.length),
+  );
+  await expect(id('operations-totals').locator('.stat-card__value').nth(2)).toHaveText(
+    total.toLocaleString('ru-RU') + ' ₽',
+  );
   await button(/^Раскрыть операцию/)
     .first()
     .click();
@@ -146,19 +174,24 @@ test('Торговля, дефицит, автоматизация, сверка
   await id('adaptation-chart').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await check('adaptation');
   const before = await stateOf(page);
+  expect(before.adaptationEvents.some((event) => event.factorBefore !== event.factorAfter)).toBe(
+    true,
+  );
   await button('Сбросить адаптацию').click();
   await confirm(/^Сбросить/);
   await expect(page.getByText('Журнал сигналов пуст')).toBeVisible();
   const after = await stateOf(page);
   expect(after.operations).toEqual(before.operations);
   expect(after.adaptationEvents).toHaveLength(0);
-  expect(Object.values(after.stores[0].demandFactor).every((value) => value === 1)).toBe(true);
+  expect(Object.values(after.stores[0]!.demandFactor).every((value) => value === 1)).toBe(true);
   await id('adaptation-resets').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await check('reset');
   await tab('store');
   await upgrade(/^Модернизировать/);
   await expect(id('store-scene')).toHaveAttribute('data-format', 'shop');
   await check('shop');
+  await tab('automation');
+  await expect(id('rules-counter')).toContainText('1 из 3');
   await tab('products');
   await expect(id('product-row-milk')).toContainText('60');
   if (info.project.name.startsWith('mobile'))
@@ -179,6 +212,9 @@ test('Торговля, дефицит, автоматизация, сверка
   await id('screen-store').locator('[data-testid^=store-switch-]').first().click();
   await expect(id('store-scene')).toHaveAttribute('data-format', 'network');
   await check('network');
+  await tab('automation');
+  await expect(id('rules-counter')).toContainText('1 из 6');
+  await tab('store');
   const switches = id('screen-store').locator('[data-testid^=store-switch-]');
   await switches.nth(1).click();
   await expect(id('shelf-water')).toContainText('0 шт');
@@ -191,6 +227,7 @@ test('Торговля, дефицит, автоматизация, сверка
   await escape();
   await upgrade(/^Открыть третью точку/);
   await expect(id('stores-chip')).toContainText('3 из 3');
+  await check('third-store');
   await tab('reconciliation');
   await button('7 дней').click();
   await page.locator('#recon-store').selectOption({ index: 2 });
