@@ -2,6 +2,8 @@
 
 [**Играть в браузере**](https://lezikhin04-creator.github.io/ot-larka-do-seti/) · [Репозиторий](https://github.com/lezikhin04-creator/ot-larka-do-seti) · [Скриншоты](./docs/screenshots/) · [История работы с ИИ](./docs/ai-history/INDEX.md)
 
+[![От ларька до сети](docs/screenshots/desktop/network.png)](https://lezikhin04-creator.github.io/ot-larka-do-seti/)
+
 [![Проверки и публикация](https://github.com/lezikhin04-creator/ot-larka-do-seti/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lezikhin04-creator/ot-larka-do-seti/actions/workflows/ci.yml)
 
 Начните с пустого ларька и 8 000 ₽. Заказывайте товары, назначайте цены и следите, что покупатели разбирают первым. Цель — открыть сеть из трёх точек. Чем больше магазинов, тем важнее оставить в общей кассе деньги на утренние закупки.
